@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#080b0c" />
+  <title>跃影相机 · 手机媒体库 Demo</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect width=%2232%22 height=%2232%22 fill=%22%23080b0c%22/><text x=%225%22 y=%2222%22 fill=%22%236de6c5%22 font-size=%2215%22>SC</text></svg>" />
+  <link rel="stylesheet" href="styles.css?v=f6a24133c9be" />
+</head>
+<body>
+  <main class="phone" aria-label="跃影相机手机端交互原型">
+
+    <section class="screen active" id="screen-library" aria-labelledby="library-title">
+      <div class="status-bar" aria-hidden="true">
+        <time>19:42</time>
+        <span class="dynamic-island"></span>
+        <div class="phone-status"><span>5G</span><span class="wifi">⌁</span><span class="battery">82</span></div>
+      </div>
+
+      <header class="app-header">
+        <div>
+          <p class="app-name">跃影相机 <span>交互 Demo</span></p>
+          <h1 id="library-title">媒体库</h1>
+        </div>
+        <button class="icon-button trust-trigger" id="open-trusted-button" type="button" aria-label="管理可信电脑">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v5c0 5.2-3.4 8.4-8 10-4.6-1.6-8-4.8-8-10V6l8-3Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></svg>
+          <span class="trust-dot"></span>
+        </button>
+      </header>
+
+      <p class="library-intro">原片保存在这台 iPhone <span>以下为示例视频</span></p>
+      <button class="queue-resume" id="resume-queue-button" type="button" hidden>
+        <span><b id="resume-queue-title">有一组视频等待电脑接收</b><small id="resume-queue-summary"></small></span><span aria-hidden="true">›</span>
+      </button>
+
+      <div class="library-toolbar">
+        <p id="library-summary" aria-live="polite"></p>
+        <span>最新在前</span>
+      </div>
+
+      <section class="media-scroll" aria-label="视频列表">
+        <div class="media-groups" id="video-list"></div>
+      </section>
+
+      <footer class="selection-dock" aria-label="媒体选择操作">
+        <div class="selection-row">
+          <div class="selection-total"><strong id="selected-count">0</strong><span>段已选</span><b id="selected-size">0 B</b></div>
+          <div class="selection-actions">
+            <button type="button" id="select-all-button">全选</button>
+            <button type="button" id="clear-selection-button" aria-label="清空已选择的视频" disabled>清空</button>
+          </div>
+        </div>
+        <p class="selection-hint" id="selection-hint" aria-live="polite">点开查看详情，勾选后传到电脑</p>
+        <button class="transfer-primary" id="open-transfer-button" type="button" disabled aria-label="将已选择视频传到电脑">
+          <span id="transfer-button-title">传到电脑</span><b id="transfer-button-meta">请先选择视频</b><i aria-hidden="true">→</i>
+        </button>
+      </footer>
+    </section>
+
+    <section class="screen" id="screen-browser" hidden aria-labelledby="browser-title">
+      <div class="status-bar" aria-hidden="true">
+        <time>19:42</time><span class="dynamic-island"></span><div class="phone-status"><span>5G</span><span class="wifi">⌁</span><span class="battery">82</span></div>
+      </div>
+      <header class="screen-header">
+        <button class="back-button" type="button" data-back="library" aria-label="返回媒体库"><span aria-hidden="true">←</span> 媒体库</button>
+        <div><h1 id="browser-title">电脑浏览器</h1></div>
+      </header>
+      <div class="browser-body">
+        <p class="browser-selection" id="browser-selection-summary"></p>
+        <section class="service-hero" aria-live="polite">
+          <div class="service-orbit" id="service-orbit" aria-hidden="true"><span></span><i></i><b>WEB</b></div>
+          <p class="service-state" id="browser-state"><i></i>服务未启动</p>
+          <h2 id="browser-state-title">让电脑直接访问本机</h2>
+          <p id="browser-state-copy">电脑和 iPhone 需连接同一 Wi-Fi。传输时保持跃影相机在前台。</p>
+        </section>
+
+        <section class="endpoint-card" id="endpoint-card" aria-label="浏览器访问地址">
+          <span>演示地址 · 不提供真实下载</span>
+          <code id="browser-address">http://192.168.1.18:52000</code>
+          <button type="button" id="copy-address-button" disabled aria-label="复制电脑浏览器访问地址">复制地址</button>
+        </section>
+
+        <section class="browser-client" id="browser-client" hidden aria-label="连接状态">
+          <span class="client-icon" aria-hidden="true">▰</span>
+          <div><strong>等待电脑连接</strong><small>当前可访问本次已选的 <b id="browser-file-count">0</b> 段视频</small></div>
+          <i></i>
+        </section>
+
+        <aside class="warning-panel">
+          <span aria-hidden="true">!</span>
+          <div><strong>必须保持前台</strong><p>锁屏、切换 App 或 Wi-Fi 变化会停止服务。原视频不会被删除。</p></div>
+        </aside>
+
+        <div class="browser-actions">
+          <button class="transfer-primary" type="button" id="start-browser-button" aria-label="启动电脑浏览器传输服务"><span>启动传输服务</span><b>仅限同一 Wi-Fi</b><i aria-hidden="true">→</i></button>
+          <button class="danger-button" type="button" id="stop-browser-button" hidden aria-label="停止电脑浏览器传输服务">停止服务</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen" id="screen-queue" hidden aria-labelledby="queue-title">
+      <div class="status-bar" aria-hidden="true">
+        <time>19:42</time><span class="dynamic-island"></span><div class="phone-status"><span>5G</span><span class="wifi">⌁</span><span class="battery">82</span></div>
+      </div>
+      <header class="screen-header">
+        <button class="back-button" type="button" data-back="library" aria-label="返回媒体库"><span aria-hidden="true">←</span> 媒体库</button>
+        <div><h1 id="queue-title">发送到电脑</h1></div>
+      </header>
+      <div class="queue-body">
+        <section class="queue-hero" aria-live="polite">
+          <div class="queue-signal" id="queue-signal" aria-hidden="true"><span></span><i></i><b></b></div>
+          <p class="queue-status-token" id="queue-status-token">等待接收</p>
+          <h2 id="queue-status-title">等待 Mac 确认</h2>
+          <p id="queue-status-copy">在 Mac 上确认接收后，传输将自动开始。</p>
+        </section>
+
+        <section class="queue-ledger" aria-label="队列摘要">
+          <div><span>接收电脑</span><strong>Mac Studio</strong><small id="queue-device-access">来自 Crimey</small></div>
+          <div><span>文件</span><strong id="queue-file-count">0</strong><small>仅本次选择</small></div>
+          <div><span>总大小</span><strong id="queue-total-size">0 B</strong><small>原片不删除</small></div>
+        </section>
+
+        <section class="queue-files" aria-labelledby="queue-files-title">
+          <div class="section-heading"><h3 id="queue-files-title">发送清单</h3><span id="queue-id-label"></span></div>
+          <div id="queue-file-list"></div>
+        </section>
+
+        <aside class="warning-panel queue-warning" id="queue-warning">
+          <span aria-hidden="true">!</span>
+          <div><strong>传输期间保持前台</strong><p>正式使用时，锁屏或切换 App 会停止服务，需要重新启动后继续接收。</p></div>
+        </aside>
+
+        <a class="mac-prototype-link" id="queue-mac-link" href="../../../../LeapCam-Studio/mac/Design/MacStudioPrototype/index.html?page=inbox" target="_blank" rel="noopener">打开 Mac Demo 模拟接收 <span aria-hidden="true">↗</span></a>
+        <button class="danger-button" type="button" id="cancel-queue-button">取消发送</button>
+        <button class="detail-select-button" type="button" id="queue-done-button" data-back="library" hidden>返回媒体库</button>
+      </div>
+    </section>
+
+    <div class="sheet-layer" id="transfer-sheet" hidden>
+      <button class="sheet-backdrop" type="button" data-close-sheet="transfer-sheet" aria-label="关闭传输方式选择"></button>
+      <section class="bottom-sheet mode-sheet" role="dialog" aria-modal="true" aria-labelledby="transfer-sheet-title">
+        <div class="sheet-grabber" aria-hidden="true"></div>
+        <header class="sheet-header"><div><p class="sheet-summary" id="sheet-selected-summary">0 段</p><h2 id="transfer-sheet-title">传到电脑</h2></div><button class="close-button" type="button" data-close-sheet="transfer-sheet" aria-label="关闭传输方式选择">×</button></header>
+        <p class="sheet-intro">选择接收方式，原片继续保留在手机。</p>
+        <div class="mode-options">
+          <button class="mode-card recommended" type="button" id="choose-studio-button" aria-label="使用推荐的 SportCamera Studio 传输">
+            <span class="mode-icon studio-icon" aria-hidden="true">SC</span>
+            <div><span class="recommend-token">推荐</span><strong>电脑接收端</strong><small>SportCamera Studio · 授权后可访问完整媒体库</small></div>
+            <i aria-hidden="true">→</i>
+          </button>
+          <button class="mode-card" type="button" id="choose-browser-button" aria-label="使用电脑浏览器传输">
+            <span class="mode-icon web-icon" aria-hidden="true">//</span>
+            <div><strong>电脑浏览器</strong><small>无需安装 · 仅访问本次选择的视频</small></div>
+            <i aria-hidden="true">→</i>
+          </button>
+        </div>
+        <p class="demo-note">发送清单为 Demo 交互演示。正式电脑接收端当前从完整媒体库选片。</p>
+      </section>
+    </div>
+
+    <div class="sheet-layer" id="studio-sheet" hidden>
+      <button class="sheet-backdrop" type="button" data-close-sheet="studio-sheet" aria-label="关闭 Studio 发送设置"></button>
+      <section class="bottom-sheet studio-sheet" role="dialog" aria-modal="true" aria-labelledby="studio-sheet-title">
+        <div class="sheet-grabber" aria-hidden="true"></div>
+        <header class="sheet-header"><button class="sheet-back-button" type="button" id="studio-sheet-back" aria-label="返回传输方式选择">← 返回</button><button class="close-button" type="button" data-close-sheet="studio-sheet" aria-label="关闭 Studio 发送设置">×</button></header>
+        <div class="studio-title"><h2 id="studio-sheet-title">确认接收电脑</h2><p>演示设备 · 正式使用时需连接同一 Wi-Fi</p></div>
+
+        <section class="device-target" aria-label="目标设备">
+          <span class="device-mark" aria-hidden="true">M</span>
+          <div><strong>Mac Studio</strong><small>接收电脑</small></div>
+          <span class="trusted-token" id="studio-trust-token">已信任</span>
+        </section>
+
+        <p class="access-note" id="studio-access-note">开启传输服务时，这台已信任电脑可访问完整媒体库，范围不限于下面的发送清单。</p>
+        <p class="pairing-note" id="studio-pairing-note" hidden>首次连接需要允许并记住此电脑，之后可在“可信电脑”中撤销。</p>
+
+        <div class="send-summary" aria-label="发送摘要">
+          <div><span>本次清单</span><b id="studio-file-count">0 段</b></div><div><span>总大小</span><b id="studio-total-size">0 B</b></div><div><span>发送手机</span><b>Crimey</b></div>
+        </div>
+
+        <p class="foreground-note">正式传输时保持 App 在前台。本次仅演示发送清单。</p>
+        <button class="transfer-primary" type="button" id="send-to-studio-button"><span id="studio-send-label">发送到 Mac Studio</span><b id="studio-send-summary">发送本次选择</b><i aria-hidden="true">→</i></button>
+      </section>
+    </div>
+
+    <div class="sheet-layer" id="trusted-sheet" hidden>
+      <button class="sheet-backdrop" type="button" data-close-sheet="trusted-sheet" aria-label="关闭可信电脑管理"></button>
+      <section class="bottom-sheet trusted-sheet" role="dialog" aria-modal="true" aria-labelledby="trusted-sheet-title">
+        <div class="sheet-grabber" aria-hidden="true"></div>
+        <header class="sheet-header"><div><h2 id="trusted-sheet-title">可信电脑</h2></div><button class="close-button" type="button" data-close-sheet="trusted-sheet" aria-label="关闭可信电脑管理">×</button></header>
+        <p class="sheet-intro">开启手机传输服务时，已信任电脑可在同一 Wi-Fi 下访问完整媒体库。</p>
+        <section class="trusted-device" id="trusted-device-card" aria-live="polite">
+          <span class="device-mark" aria-hidden="true">M</span>
+          <div><strong>Mac Studio</strong><small id="trusted-device-detail">已信任 · 可访问完整媒体库</small></div>
+          <button type="button" id="revoke-trust-button" aria-label="撤销对 Mac Studio 的信任">撤销</button>
+        </section>
+        <p class="security-footnote">发送清单不限制电脑的访问范围。撤销信任后，下次连接需要重新允许并记住。</p>
+      </section>
+    </div>
+
+    <div class="sheet-layer" id="detail-sheet" hidden>
+      <button class="sheet-backdrop" type="button" data-close-sheet="detail-sheet" aria-label="关闭视频详情"></button>
+      <section class="bottom-sheet detail-sheet" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+        <div class="sheet-grabber" aria-hidden="true"></div>
+        <header class="sheet-header"><div><h2 id="detail-title">视频详情</h2></div><button class="close-button" type="button" data-close-sheet="detail-sheet" aria-label="关闭视频详情">×</button></header>
+        <div class="detail-preview"><video id="detail-player" controls playsinline preload="metadata" aria-label="播放演示短片"></video><p id="detail-unavailable" hidden>视频恢复中，暂时无法播放</p></div>
+        <p class="preview-note" id="preview-note">所有卡片共用这段 24 秒示例图片短片，用于体验播放和标记跳转。</p>
+        <div class="detail-copy"><h3 id="detail-label">视频</h3><span id="detail-selection-state">未选择</span></div>
+        <section class="marker-panel"><div class="section-heading"><h3>录像标记</h3><span id="detail-marker-count">0 个标记</span></div><div class="marker-list" id="detail-marker-list"></div></section>
+        <details class="detail-metadata"><summary>文件信息</summary><dl class="detail-stats"><div><dt>文件大小</dt><dd id="detail-size">—</dd></div><div><dt>示例片画质</dt><dd>640 × 360 · 24 fps</dd></div><div class="file-name"><dt>原文件名（示例）</dt><dd id="detail-filename">—</dd></div></dl></details>
+        <p class="detail-note" id="detail-note">查看详情不会改变选择状态。</p>
+        <button class="detail-select-button" id="detail-select-button" type="button">选择此视频</button>
+      </section>
+    </div>
+
+    <div class="toast-stack" id="toast-stack" role="status" aria-live="polite" aria-atomic="true"></div>
+  </main>
+  <script src="app.js?v=a4b3083f6274"></script>
+</body>
+</html>

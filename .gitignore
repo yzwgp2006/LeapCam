@@ -1,0 +1,16 @@
+.DS_Store
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+.build/
+*.log
+.env
+.env.*
+!.env.example
+*.p12
+*.mobileprovision
+
+# 本机录制与语音训练原始资料；应用必需的 Models 资源仍纳入仓库。
+/ios/DeviceRecordings/
+/ios/VoiceCommand*/
