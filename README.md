@@ -64,16 +64,16 @@
 <table>
   <tr>
     <td align="center" width="33.3%">
-      <img src="docs/images/camera-view.png" alt="相机取景与回溯录像" width="240" /><br />
-      <sub><b>全屏取景 · 回溯预录 · AE/AF 锁定 · 精彩标记</b></sub>
+      <img src="docs/images/camera-view.jpg" alt="相机取景与回溯录像" width="240" /><br />
+      <sub><b>全屏取景 · 回溯预录 · 语音待命 · 水平仪与九宫格</b></sub>
     </td>
     <td align="center" width="33.3%">
-      <img src="docs/images/media-library.png" alt="媒体库与已传状态" width="240" /><br />
-      <sub><b>私有媒体库 · 连接状态 · 已传标记与选未传</b></sub>
+      <img src="docs/images/media-library.jpg" alt="媒体库与已传状态" width="240" /><br />
+      <sub><b>私有媒体库 · 精彩标记 · 已传状态与悬浮导航</b></sub>
     </td>
     <td align="center" width="33.3%">
-      <img src="docs/images/transfer-detail.png" alt="局域网无线直传进度" width="240" /><br />
-      <sub><b>局域网无损直传 · ETag 秒级复用 · 一键取消</b></sub>
+      <img src="docs/images/settings-view.jpg" alt="画质与拍摄辅助设置" width="240" /><br />
+      <sub><b>画质帧率 · 预录时长 · 防抖与物理按键设置</b></sub>
     </td>
   </tr>
 </table>
