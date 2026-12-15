@@ -434,7 +434,7 @@ final class WirelessTransferTests: XCTestCase {
         let receiverID = "mac-e2e-\(UUID().uuidString.prefix(8))"
         let token = try await access.approveScannedComputer(
             deviceID: receiverID,
-            name: "王高鹏的笔记本电脑",
+            name: "Studio-MacBook",
             platform: "macos"
         )
         defer { try? WirelessTransferAccessController.revokeSavedComputer(deviceID: receiverID) }
