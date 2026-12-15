@@ -1,14 +1,25 @@
 import SwiftUI
 
+private enum SettingsRoute: Hashable {
+    case energy
+    case logs
+}
+
 struct SettingsView: View {
+    @Binding var isTabBarHidden: Bool
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var powerMonitor: DevicePowerMonitor
     @EnvironmentObject private var energySessionMonitor: EnergySessionMonitor
     @ObservedObject private var voiceprintService = VoiceprintService.shared
     @State private var isDeleteVoiceprintConfirmationPresented = false
+    @State private var navigationPath: [SettingsRoute] = []
+
+    private let quietBg = Color(red: 0.027, green: 0.051, blue: 0.071)
+    private let quietSurface = Color(red: 0.055, green: 0.090, blue: 0.122)
+    private let quietMint = Color(red: 0.306, green: 0.878, blue: 0.776)
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $navigationPath) {
             Form {
                 Section("画质") {
                     Picker("清晰度", selection: $appState.selectedVideoQuality) {
@@ -28,6 +39,7 @@ struct SettingsView: View {
                             .foregroundStyle(.orange)
                     }
                 }
+                .listRowBackground(quietSurface)
 
                 Section("预录制") {
                     Picker("预录制时长", selection: $appState.selectedPreRecordDuration) {
@@ -40,6 +52,7 @@ struct SettingsView: View {
                         Text("2 分钟").tag(TimeInterval(120))
                     }
                 }
+                .listRowBackground(quietSurface)
 
                 Section("拍摄辅助") {
                     Toggle("九宫格", isOn: $appState.isGridEnabled)
@@ -50,6 +63,7 @@ struct SettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                .listRowBackground(quietSurface)
 
                 Section("自动停止") {
                     Picker("录制时长", selection: $appState.automaticStopDuration) {
@@ -61,6 +75,7 @@ struct SettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                .listRowBackground(quietSurface)
 
                 Section("语音控制") {
                     Toggle("启用语音控制", isOn: voiceControlBinding)
@@ -86,6 +101,7 @@ struct SettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                .listRowBackground(quietSurface)
 
                 Section("声纹绑定") {
                     Toggle("仅响应已录入用户", isOn: $voiceprintService.isEnabled)
@@ -139,6 +155,7 @@ struct SettingsView: View {
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 }
+                .listRowBackground(quietSurface)
 
                 Section("能耗统计") {
                     LabeledContent("当前电量", value: currentBatteryText)
@@ -155,9 +172,7 @@ struct SettingsView: View {
                         )
                     }
 
-                    NavigationLink {
-                        EnergyStatisticsView()
-                    } label: {
+                    NavigationLink(value: SettingsRoute.energy) {
                         Label("查看详细统计", systemImage: "chart.xyaxis.line")
                     }
 
@@ -177,25 +192,43 @@ struct SettingsView: View {
                             .foregroundStyle(.orange)
                     }
                 }
+                .listRowBackground(quietSurface)
 
                 Section("诊断") {
-                    NavigationLink {
-                        DiagnosticLogView()
-                    } label: {
+                    NavigationLink(value: SettingsRoute.logs) {
                         Label("诊断日志", systemImage: "doc.text.magnifyingglass")
                     }
                     Text("查看、分享或清空保存在本机的运行诊断记录。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                .listRowBackground(quietSurface)
 
                 Section("系统限制") {
                     Text("iOS 不保证第三方 App 在锁屏后继续录像。省电模式会采用前台黑屏低亮度方式实现。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                .listRowBackground(quietSurface)
             }
+            .scrollContentBackground(.hidden)
+            .background(quietBg.ignoresSafeArea())
+            .tint(quietMint)
+            .preferredColorScheme(.dark)
             .navigationTitle("设置")
+            .toolbarBackground(quietBg, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .navigationDestination(for: SettingsRoute.self) { route in
+                switch route {
+                case .energy:
+                    EnergyStatisticsView()
+                case .logs:
+                    DiagnosticLogView()
+                }
+            }
+            .onChange(of: navigationPath) { _, newPath in
+                isTabBarHidden = !newPath.isEmpty
+            }
             .onAppear(perform: validateSelectedFrameRate)
             .onChange(of: appState.selectedVideoQuality) { _, _ in
                 validateSelectedFrameRate()
@@ -289,7 +322,7 @@ struct SettingsView: View {
 
 #Preview {
     let appState = AppState()
-    SettingsView()
+    SettingsView(isTabBarHidden: .constant(false))
         .environmentObject(appState)
         .environmentObject(appState.powerMonitor)
         .environmentObject(appState.energySessionMonitor)

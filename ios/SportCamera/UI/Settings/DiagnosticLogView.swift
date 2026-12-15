@@ -12,6 +12,9 @@ struct DiagnosticLogView: View {
     @State private var operationError: String?
 
     private let logger = DiagnosticLogger.shared
+    private let quietBg = Color(red: 0.027, green: 0.051, blue: 0.071)
+    private let quietSurface = Color(red: 0.055, green: 0.090, blue: 0.122)
+    private let quietMint = Color(red: 0.306, green: 0.878, blue: 0.776)
 
     var body: some View {
         List {
@@ -21,6 +24,7 @@ struct DiagnosticLogView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+            .listRowBackground(quietSurface)
 
             Section("操作") {
                 Button {
@@ -42,6 +46,7 @@ struct DiagnosticLogView: View {
                 }
                 .disabled(isExporting || isClearing)
             }
+            .listRowBackground(quietSurface)
 
             if let operationError {
                 Section("操作失败") {
@@ -49,6 +54,7 @@ struct DiagnosticLogView: View {
                         .font(.footnote)
                         .foregroundStyle(.orange)
                 }
+                .listRowBackground(quietSurface)
             }
 
             Section {
@@ -75,9 +81,16 @@ struct DiagnosticLogView: View {
             } footer: {
                 Text("最多显示最近 200 条，按时间倒序排列。")
             }
+            .listRowBackground(quietSurface)
         }
+        .scrollContentBackground(.hidden)
+        .background(quietBg.ignoresSafeArea())
+        .tint(quietMint)
+        .preferredColorScheme(.dark)
         .navigationTitle("诊断日志")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(quietBg, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -192,6 +205,8 @@ private struct DiagnosticLogRow: View {
 
 private struct DiagnosticLogDetailView: View {
     let entry: DiagnosticLogEntry
+    private let quietBg = Color(red: 0.027, green: 0.051, blue: 0.071)
+    private let quietSurface = Color(red: 0.055, green: 0.090, blue: 0.122)
 
     var body: some View {
         List {
@@ -208,6 +223,7 @@ private struct DiagnosticLogDetailView: View {
                 )
                 DiagnosticLogValueRow(title: "会话 ID", value: entry.sessionID.uuidString)
             }
+            .listRowBackground(quietSurface)
 
             if entry.errorDomain != nil || entry.errorCode != nil {
                 Section("错误") {
@@ -218,6 +234,7 @@ private struct DiagnosticLogDetailView: View {
                         DiagnosticLogValueRow(title: "错误码", value: String(errorCode))
                     }
                 }
+                .listRowBackground(quietSurface)
             }
 
             if !entry.context.isEmpty {
@@ -226,10 +243,16 @@ private struct DiagnosticLogDetailView: View {
                         DiagnosticLogValueRow(title: key, value: entry.context[key] ?? "")
                     }
                 }
+                .listRowBackground(quietSurface)
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(quietBg.ignoresSafeArea())
+        .preferredColorScheme(.dark)
         .navigationTitle("日志详情")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(quietBg, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
     }
 }
 
@@ -274,9 +297,9 @@ private struct DiagnosticShareSheet: UIViewControllerRepresentable {
 private extension DiagnosticLogLevel {
     var tintColor: Color {
         switch self {
-        case .info: return .teal
-        case .warning: return .orange
-        case .error: return .red
+        case .info: return Color(red: 0.306, green: 0.878, blue: 0.776)
+        case .warning: return Color(red: 0.961, green: 0.651, blue: 0.137)
+        case .error: return Color(red: 1.0, green: 0.271, blue: 0.227)
         }
     }
 }

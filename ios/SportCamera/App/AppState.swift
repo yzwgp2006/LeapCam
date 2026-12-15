@@ -7,6 +7,7 @@ final class AppState: ObservableObject {
         static let selectedPreRecordDuration = "selectedPreRecordDuration"
         static let selectedVideoQuality = "selectedVideoQuality"
         static let selectedFrameRate = "selectedFrameRate"
+        static let selectedLensMode = "selectedLensMode"
         static let automaticStopDuration = "automaticStopDuration"
         static let isGridEnabled = "isGridEnabled"
         static let isLevelEnabled = "isLevelEnabled"
@@ -27,6 +28,9 @@ final class AppState: ObservableObject {
     }
     @Published var selectedFrameRate: Int {
         didSet { userDefaults.set(selectedFrameRate, forKey: SettingsKey.selectedFrameRate) }
+    }
+    @Published var selectedLensMode: CameraLensMode {
+        didSet { userDefaults.set(selectedLensMode.rawValue, forKey: SettingsKey.selectedLensMode) }
     }
     @Published var automaticStopDuration: TimeInterval {
         didSet { userDefaults.set(automaticStopDuration, forKey: SettingsKey.automaticStopDuration) }
@@ -96,6 +100,12 @@ final class AppState: ObservableObject {
         }
 
         selectedFrameRate = userDefaults.object(forKey: SettingsKey.selectedFrameRate) as? Int ?? 30
+        if let savedLens = userDefaults.string(forKey: SettingsKey.selectedLensMode),
+           let lensMode = CameraLensMode(rawValue: savedLens) {
+            selectedLensMode = lensMode
+        } else {
+            selectedLensMode = .wide
+        }
         automaticStopDuration = userDefaults.object(forKey: SettingsKey.automaticStopDuration) != nil
             ? userDefaults.double(forKey: SettingsKey.automaticStopDuration)
             : 0
@@ -112,6 +122,9 @@ final class AppState: ObservableObject {
         }
 
         wirelessTransferCoordinator.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
+        recordingRepository.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
     }

@@ -2,7 +2,7 @@ import SwiftUI
 
 enum MainSection: String, CaseIterable, Identifiable {
     case camera = "相机"
-    case library = "资源库"
+    case library = "媒体库"
     case settings = "设置"
 
     var id: String { rawValue }
@@ -25,28 +25,35 @@ struct ContentView: View {
     @EnvironmentObject private var powerMonitor: DevicePowerMonitor
     @EnvironmentObject private var energySessionMonitor: EnergySessionMonitor
     @State private var selectedSection: MainSection = .camera
-    @State private var selectedLensMode: CameraLensMode = .wide
+    @State private var isTabBarHidden = false
 
     var body: some View {
         selectedContent
-        .task {
-            startEnergyMonitoring()
-        }
-        .onChange(of: scenePhase) { _, newValue in
-            updateForegroundState(newValue)
-        }
-        .onChange(of: selectedSection) { _, newValue in
-            updateCameraVisibility(newValue)
-        }
-        .onChange(of: appState.recordingState) { _, newValue in
-            updateRecordingState(newValue)
-        }
-        .onChange(of: powerMonitor.snapshot) { _, newValue in
-            energySessionMonitor.recordPowerSnapshot(newValue)
-        }
+            .task {
+                startEnergyMonitoring()
+            }
+            .onChange(of: scenePhase) { _, newValue in
+                updateForegroundState(newValue)
+                if newValue == .background {
+                    Task {
+                        await appState.wirelessTransferCoordinator.interrupt(
+                            reason: "已进入后台或锁屏，返回后请重新启动传输服务。"
+                        )
+                    }
+                }
+            }
+            .onChange(of: selectedSection) { _, newValue in
+                isTabBarHidden = false
+                updateCameraVisibility(newValue)
+            }
+            .onChange(of: appState.recordingState) { _, newValue in
+                updateRecordingState(newValue)
+            }
+            .onChange(of: powerMonitor.snapshot) { _, newValue in
+                energySessionMonitor.recordPowerSnapshot(newValue)
+            }
     }
 
-    /// 启动全局电源监听，并以当前页面状态创建本次能耗会话。
     private func startEnergyMonitoring() {
         powerMonitor.start()
         let isForeground = scenePhase == .active
@@ -60,7 +67,6 @@ struct ContentView: View {
         )
     }
 
-    /// 同步前后台状态，并在回到前台时刷新系统电源信息。
     private func updateForegroundState(_ newValue: ScenePhase) {
         switch newValue {
         case .active:
@@ -83,12 +89,10 @@ struct ContentView: View {
         )
     }
 
-    /// 同步相机页面可见状态。
     private func updateCameraVisibility(_ newValue: MainSection) {
         energySessionMonitor.updateCameraVisibility(newValue == .camera)
     }
 
-    /// 同步实际录像状态。
     private func updateRecordingState(_ newValue: RecordingState) {
         energySessionMonitor.updateRecording(newValue == .recording)
     }
@@ -99,43 +103,74 @@ struct ContentView: View {
         case .camera:
             CameraView(
                 selectedSection: $selectedSection,
-                selectedLensMode: $selectedLensMode
+                selectedLensMode: $appState.selectedLensMode
             )
             .ignoresSafeArea()
         case .library:
-            SectionContainer(selectedSection: $selectedSection) {
-                MediaLibraryView()
+            SectionContainer(selectedSection: $selectedSection, isTabBarHidden: $isTabBarHidden) {
+                MediaLibraryView(isTabBarHidden: $isTabBarHidden)
             }
         case .settings:
-            SectionContainer(selectedSection: $selectedSection) {
-                SettingsView()
+            SectionContainer(selectedSection: $selectedSection, isTabBarHidden: $isTabBarHidden) {
+                SettingsView(isTabBarHidden: $isTabBarHidden)
             }
         }
     }
 }
 
-struct SectionSwitchBar: View {
+/// 媒体库与设置页容器：一级页面展示静速悬浮圆角 TabBar，进入二级详情页自动隐藏底栏。
+private struct SectionContainer<Content: View>: View {
     @Binding var selectedSection: MainSection
+    @Binding var isTabBarHidden: Bool
     @EnvironmentObject private var appState: AppState
     @ObservedObject private var voiceprintService = VoiceprintService.shared
+    @ViewBuilder let content: Content
+
+    private let quietBg = Color(red: 0.027, green: 0.051, blue: 0.071)
+    private let quietMint = Color(red: 0.306, green: 0.878, blue: 0.776)
 
     var body: some View {
+        VStack(spacing: 0) {
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if !isTabBarHidden {
+                floatingBottomBar
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .background(quietBg.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+        .animation(.easeInOut(duration: 0.18), value: isTabBarHidden)
+    }
+
+    private var floatingBottomBar: some View {
         HStack(spacing: 4) {
             ForEach(MainSection.allCases) { section in
                 let isSelected = selectedSection == section
-
                 Button {
                     selectedSection = section
                 } label: {
-                    Label(section.rawValue, systemImage: section.systemImageName)
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(isSelected ? Color(red: 0.04, green: 0.13, blue: 0.17) : .white.opacity(0.78))
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background {
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(isSelected ? Color(red: 0.36, green: 0.85, blue: 0.78) : .clear)
+                    VStack(spacing: 3) {
+                        Image(systemName: section.systemImageName)
+                            .font(.system(size: 18, weight: .semibold))
+                        Text(section.rawValue)
+                            .font(.system(size: 10.5, weight: .bold))
+                    }
+                    .foregroundStyle(
+                        isSelected
+                            ? quietMint
+                            : Color(red: 0.514, green: 0.600, blue: 0.643)
+                    )
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background {
+                        if isSelected {
+                            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                .fill(quietMint.opacity(0.14))
                         }
-                        .contentShape(Rectangle())
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(isNavigationLocked && section != selectedSection)
@@ -143,19 +178,31 @@ struct SectionSwitchBar: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .padding(4)
+        .padding(5)
         .background {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(red: 0.03, green: 0.10, blue: 0.14).opacity(0.96))
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(Color(red: 0.063, green: 0.106, blue: 0.141).opacity(0.92))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(.white.opacity(0.14), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .stroke(Color(red: 0.839, green: 0.918, blue: 0.949).opacity(0.16), lineWidth: 1)
                 }
+                .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
         }
+        .padding(.horizontal, 18)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+        .background(
+            LinearGradient(
+                colors: [quietBg.opacity(0), quietBg.opacity(0.96)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea(edges: .bottom)
+        )
     }
 
     private var isNavigationLocked: Bool {
-        if appState.wirelessTransferCoordinator.isRunning {
+        if appState.wirelessTransferCoordinator.isStarting || appState.wirelessTransferCoordinator.isStopping {
             return true
         }
         if voiceprintService.isEnrollmentActive {
@@ -166,22 +213,6 @@ struct SectionSwitchBar: View {
             return true
         default:
             return false
-        }
-    }
-}
-
-private struct SectionContainer<Content: View>: View {
-    @Binding var selectedSection: MainSection
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        VStack(spacing: 0) {
-            SectionSwitchBar(selectedSection: $selectedSection)
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
-                .padding(.bottom, 8)
-                .background(.black)
-            content
         }
     }
 }

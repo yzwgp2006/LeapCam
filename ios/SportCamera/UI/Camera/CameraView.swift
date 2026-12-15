@@ -30,6 +30,7 @@ struct CameraView: View {
     @State private var isRecoveryPending = false
     @State private var recoveryErrorMessage = ""
     @State private var focusIndicatorPoint: CGPoint?
+    @State private var lastPreviewSize: CGSize = .zero
     @State private var isControlsLocked = false
     @State private var automaticStopTask: Task<Void, Never>?
     @State private var deviceOrientation: CameraOrientation = .portrait
@@ -47,26 +48,36 @@ struct CameraView: View {
     @State private var appliedPreRecordDuration: TimeInterval?
     @State private var pendingCaptureOrientation: CameraOrientation?
     @State private var isSessionInterrupted = false
-    @State private var didRecognizeUnlockLongPress = false
+    @State private var lastControlsUnlockDate: Date = .distantPast
+    @State private var markerToastMessage: String?
 
     private let permissionCoordinator = PermissionCoordinator()
     private let storageMonitor = StorageMonitor()
     private let diagnosticLogger = DiagnosticLogger.shared
 
+    private let camBgDark = Color(red: 0.027, green: 0.051, blue: 0.071)
+    private let camBgDeep = Color(red: 0.020, green: 0.035, blue: 0.051)
+    private let camSurface1 = Color(red: 0.055, green: 0.090, blue: 0.122)
+    private let camSurface2 = Color(red: 0.082, green: 0.133, blue: 0.176)
+    private let camMint = Color(red: 0.306, green: 0.878, blue: 0.776)
+    private let camAmber = Color(red: 0.961, green: 0.651, blue: 0.137)
+    private let camRed = Color(red: 1.0, green: 0.271, blue: 0.227)
+
     var body: some View {
         GeometryReader { proxy in
             let topSafeArea = currentWindowSafeAreaInsets.top
             let bottomSafeArea = currentWindowSafeAreaInsets.bottom
-            let bottomControlPadding = max(10, bottomSafeArea)
-            let controlsHeight: CGFloat = 126 + bottomControlPadding
+            let bottomControlPadding = max(16, bottomSafeArea + 6)
+            let controlsHeight: CGFloat = 148 + bottomControlPadding
             let previewHeight = max(0, proxy.size.height - controlsHeight)
 
             ZStack(alignment: .top) {
-                Color.black.ignoresSafeArea()
+                Color(red: 0.016, green: 0.031, blue: 0.043).ignoresSafeArea()
 
                 if isPowerSaving {
                     PowerSavingView(
                         isRecording: recordingCoordinator.state == .recording || cameraController.isRecording,
+                        recordingStartDate: recordingStartDate,
                         remainingDuration: deviceHealthMonitor.estimatedRemainingDuration,
                         warning: deviceHealthMonitor.highestPriorityWarning
                     ) {
@@ -80,6 +91,10 @@ struct CameraView: View {
                         session: cameraController.session,
                         onFocus: { devicePoint, viewPoint in
                             guard !isControlsLocked else { return }
+                            if cameraController.isFocusExposureLocked {
+                                showTransientCameraToast("已锁定，再次点击准星图标可解锁")
+                                return
+                            }
                             focusIndicatorPoint = viewPoint
                             Task { await focusAndExpose(at: devicePoint) }
                         },
@@ -92,6 +107,26 @@ struct CameraView: View {
                     )
                         .frame(width: proxy.size.width, height: previewHeight)
                         .clipped()
+                        .onAppear {
+                            lastPreviewSize = CGSize(width: proxy.size.width, height: previewHeight)
+                        }
+                        .onChange(of: proxy.size) { _, newSize in
+                            lastPreviewSize = CGSize(width: newSize.width, height: max(0, newSize.height - controlsHeight))
+                        }
+
+                    // 上下轻暗角，保证极简悬浮 HUD 在任意光照下清晰可读
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color(red: 0.016, green: 0.039, blue: 0.055).opacity(0.68), location: 0),
+                            .init(color: .clear, location: 0.24),
+                            .init(color: .clear, location: 0.78),
+                            .init(color: Color(red: 0.016, green: 0.039, blue: 0.055).opacity(0.80), location: 1)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(width: proxy.size.width, height: previewHeight)
+                    .allowsHitTesting(false)
 
                     if appState.isGridEnabled {
                         GridOverlayView()
@@ -100,7 +135,10 @@ struct CameraView: View {
                     }
 
                     if let focusIndicatorPoint {
-                        FocusIndicatorView(isLocked: cameraController.isFocusExposureLocked)
+                        FocusIndicatorView(
+                            isLocked: cameraController.isFocusExposureLocked,
+                            lockBadgeTitle: cameraController.isFocusHardwareLocked ? "AE/AF LOCK" : "AE LOCK"
+                        )
                             .position(focusIndicatorPoint)
                             .allowsHitTesting(false)
                     }
@@ -118,20 +156,15 @@ struct CameraView: View {
                 if !isPowerSaving {
                     VStack(spacing: 0) {
                         topBar
-                            .padding(.top, topSafeArea)
+                            .padding(.top, topSafeArea + 4)
                         Spacer()
                     }
                     .frame(width: proxy.size.width, height: previewHeight)
                 }
 
-                recordingDurationOverlay
-                    .padding(.top, topSafeArea + 116)
-                    .frame(width: proxy.size.width, height: previewHeight, alignment: .top)
-
                 if !isPowerSaving {
-                    bottomBar
+                    bottomBar(bottomPadding: bottomControlPadding)
                         .frame(width: proxy.size.width, height: controlsHeight)
-                        .background(.black)
                         .frame(maxHeight: .infinity, alignment: .bottom)
                 }
             }
@@ -221,7 +254,7 @@ struct CameraView: View {
             }
         }
         .onChange(of: appState.isVoiceControlEnabled) { _, isEnabled in
-            if isEnabled, scenePhase == .active, selectedSection == .camera {
+            if isEnabled, isAppForegroundActive, selectedSection == .camera {
                 Task { await startVoiceRecognition() }
             } else {
                 speechCommandRecognizer.stop()
@@ -229,8 +262,8 @@ struct CameraView: View {
             }
         }
         .onChange(of: scenePhase) { _, newValue in
-            let generation = advanceCameraLifecycleGeneration()
             if newValue == .background {
+                let generation = advanceCameraLifecycleGeneration()
                 _ = enqueueLifecycleOperation(
                     generation: generation,
                     requiresCurrentGeneration: false
@@ -238,18 +271,15 @@ struct CameraView: View {
                     await handleAppDidEnterBackground()
                 }
             } else if newValue == .active {
-                _ = enqueueLifecycleOperation(
-                    generation: generation,
-                    requiresCurrentGeneration: true
-                ) {
-                    await recoverInterruptedRecordingIfNeeded()
-                    guard isCameraLifecycleCurrent(generation) else { return }
-                    await configureCameraIfNeeded(generation: generation)
-                }
+                ensureCameraStartedIfNeeded()
             } else {
+                // 瞬时 inactive（冷启动过渡、通知横幅等）只暂停语音监听，不推进代次中断正在进行的相机启动。
                 speechCommandRecognizer.stop()
                 voiceprintService.setCommandListening(false)
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            ensureCameraStartedIfNeeded()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
             Task { await handleDeviceOrientationChange() }
@@ -307,264 +337,424 @@ struct CameraView: View {
             || appState.recordingState == .exporting
     }
 
+    /// 顶部极简静速 HUD：无双层 TabBar，仅保留画质胶囊、居中录制计时/可录时长与右上设置入口。
     private var topBar: some View {
-        VStack(spacing: 6) {
-            SectionSwitchBar(selectedSection: $selectedSection)
-
+        VStack(spacing: 8) {
             HStack(spacing: 8) {
-                Text("\(appState.selectedVideoQuality.title) \(appState.selectedFrameRate)fps")
-                Spacer()
-                if let remainingDuration = deviceHealthMonitor.estimatedRemainingDuration {
+                Text("\(appState.selectedVideoQuality.title) · \(appState.selectedFrameRate)")
+                    .font(.system(size: 11.5, weight: .bold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(Color(red: 0.031, green: 0.063, blue: 0.086).opacity(0.66), in: Capsule())
+                    .overlay {
+                        Capsule().stroke(.white.opacity(0.14), lineWidth: 1)
+                    }
+
+                Spacer(minLength: 4)
+
+                if let recordingStartDate {
+                    TimelineView(.periodic(from: recordingStartDate, by: 1)) { context in
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(.white)
+                                .frame(width: 6, height: 6)
+                            Text(formattedRecordingDuration(from: recordingStartDate, to: context.date))
+                                .font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit())
+                                .foregroundStyle(.white)
+                        }
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 6)
+                        .background(camRed.opacity(0.92), in: Capsule())
+                        .overlay {
+                            Capsule().stroke(.white.opacity(0.22), lineWidth: 1)
+                        }
+                    }
+                } else if let remainingDuration = deviceHealthMonitor.estimatedRemainingDuration {
                     Text("约可录 \(formattedRemainingDuration(remainingDuration))")
+                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.82))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(Color(red: 0.031, green: 0.063, blue: 0.086).opacity(0.66), in: Capsule())
+                        .overlay {
+                            Capsule().stroke(.white.opacity(0.12), lineWidth: 1)
+                        }
                 }
+
+                Spacer(minLength: 4)
+
+                Button {
+                    selectedSection = .settings
+                } label: {
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 34, height: 34)
+                        .background(Color(red: 0.031, green: 0.063, blue: 0.086).opacity(0.66), in: Circle())
+                        .overlay {
+                            Circle().stroke(.white.opacity(0.14), lineWidth: 1)
+                        }
+                }
+                .buttonStyle(.plain)
+                .disabled(isRecordingConfigurationLocked || isControlsLocked)
+                .opacity((isRecordingConfigurationLocked || isControlsLocked) ? 0.42 : 1)
+                .accessibilityLabel("设置")
             }
 
-            if appState.selectedPreRecordDuration > 0 {
+            if appState.selectedPreRecordDuration > 0 || appState.isVoiceControlEnabled || cameraController.isFocusExposureLocked {
                 HStack(spacing: 8) {
-                    Text(rollingBufferSnapshot.isReady ? "预录制已就绪" : "正在建立预录制缓存")
-                    ProgressView(value: rollingBufferSnapshot.progress)
-                        .tint(rollingBufferSnapshot.isReady ? Color(red: 0.36, green: 0.85, blue: 0.78) : .orange)
+                    if cameraController.isFocusExposureLocked {
+                        HStack(spacing: 4) {
+                            Image(systemName: "scope")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundStyle(camAmber)
+                            Text(cameraController.isFocusHardwareLocked ? "AE/AF 已锁定" : "AE 已锁定")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(camAmber)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(camAmber.opacity(0.18), in: Capsule())
+                        .overlay {
+                            Capsule().stroke(camAmber.opacity(0.45), lineWidth: 1)
+                        }
+                    }
+
+                    if appState.selectedPreRecordDuration > 0 {
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(rollingBufferSnapshot.isReady ? camMint : camAmber)
+                                .frame(width: 6, height: 6)
+                            Text(
+                                rollingBufferSnapshot.isReady
+                                    ? "预录 \(compactPreRecordDuration(appState.selectedPreRecordDuration)) 就绪"
+                                    : "预录缓存建立中"
+                            )
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.9))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color(red: 0.031, green: 0.063, blue: 0.086).opacity(0.60), in: Capsule())
+                    }
+
+                    if appState.isVoiceControlEnabled {
+                        HStack(spacing: 4) {
+                            Image(systemName: "mic.fill")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundStyle(camMint)
+                            Text(compactVoiceStatus)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.9))
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color(red: 0.031, green: 0.063, blue: 0.086).opacity(0.60), in: Capsule())
+                    }
                 }
             }
 
             if let warning = deviceHealthMonitor.highestPriorityWarning {
                 Label(warning.message, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.yellow)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            if appState.isVoiceControlEnabled, let voiceRecognitionStatus {
-                Text(voiceRecognitionStatus)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color(red: 1.0, green: 0.816, blue: 0.478))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(camAmber.opacity(0.22), in: Capsule())
+                    .overlay {
+                        Capsule().stroke(camAmber.opacity(0.45), lineWidth: 1)
+                    }
             }
         }
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(.white)
-        .padding(.horizontal, 10)
-        .padding(.top, 8)
-        .padding(.bottom, 8)
-        .background(.black.opacity(0.68))
+        .padding(.horizontal, 14)
     }
 
-    private var bottomBar: some View {
-        VStack(spacing: 8) {
-            if let error = appState.lastErrorMessage {
-                Text(error)
-                    .font(.footnote)
-                    .foregroundStyle(.white)
-                    .padding(8)
-                    .background(.red.opacity(0.75), in: Capsule())
-            }
+    private var compactVoiceStatus: String {
+        if voiceprintService.isVerifying {
+            return "声纹验证中…"
+        }
+        if !speechCommandRecognizer.isListening {
+            return speechCommandRecognizer.lastErrorDescription != nil ? "语音异常" : "语音未启动"
+        }
+        if let transcription = speechCommandRecognizer.lastTranscription,
+           !transcription.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return transcription
+        }
+        return voiceprintService.isEnabled ? "语音 · 声纹" : "语音待命"
+    }
 
-            if isExporting {
-                Text("正在保存视频…")
-                    .font(.footnote)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(.gray.opacity(0.72), in: Capsule())
-            }
+    /// 底部低重心专业控制坞：焦段胶囊 + 快捷圆钮 + 媒体库缩略图/快门/预录圆盘或打点按钮。
+    private func bottomBar(bottomPadding: CGFloat) -> some View {
+        let validRecordingCount = appState.recordingRepository.recordings.count
+        let latestThumbURL = appState.recordingRepository.recordings.first?.thumbnailURL
 
-            HStack(spacing: 14) {
-                Group {
-                    Button {
-                        Task { await switchLensMode() }
-                    } label: {
-                        Label(selectedLensMode.title, systemImage: selectedLensMode.systemImageName)
-                            .labelStyle(.iconOnly)
-                            .font(.system(size: 24, weight: .semibold))
-                            .frame(width: 44, height: 44)
-                            .background(.black.opacity(0.48), in: Circle())
+        return VStack(spacing: 16) {
+            // 第一行：左侧焦段切换胶囊 + 右侧四个辅助圆钮
+            HStack(spacing: 10) {
+                HStack(spacing: 2) {
+                    ForEach([CameraLensMode.ultraWide, CameraLensMode.wide], id: \.rawValue) { mode in
+                        let isActive = selectedLensMode == mode
+                        Button {
+                            Task { await selectLensMode(mode) }
+                        } label: {
+                            Text(mode == .ultraWide ? "0.5×" : "1×")
+                                .font(.system(size: 11.5, weight: .bold).monospacedDigit())
+                                .foregroundStyle(isActive ? camMint : .white.opacity(0.58))
+                                .frame(minWidth: 38, minHeight: 28)
+                                .padding(.horizontal, 6)
+                                .background {
+                                    if isActive {
+                                        Capsule()
+                                            .fill(camSurface2)
+                                            .overlay {
+                                                Capsule().stroke(camMint.opacity(0.42), lineWidth: 1)
+                                            }
+                                    }
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isControlsLocked || isRecordingConfigurationLocked || isSwitchingLens)
+                        .accessibilityLabel(mode.title)
                     }
-                    .accessibilityLabel(selectedLensMode.title)
+                }
+                .padding(3)
+                .background(camSurface1, in: Capsule())
+                .overlay {
+                    Capsule().stroke(.white.opacity(0.09), lineWidth: 1)
+                }
+                .opacity((isControlsLocked || isRecordingConfigurationLocked) ? 0.42 : 1)
 
-                    Button {
-                        Task { await toggleTorch() }
-                    } label: {
-                        Label(isTorchEnabled ? "关闭补光" : "开启补光", systemImage: isTorchEnabled ? "flashlight.on.fill" : "flashlight.off.fill")
-                            .labelStyle(.iconOnly)
-                            .font(.system(size: 24, weight: .semibold))
-                            .frame(width: 44, height: 44)
-                            .background(.black.opacity(0.48), in: Circle())
+                Spacer()
+
+                HStack(spacing: 8) {
+                    Group {
+                        Button {
+                            Task { await toggleTorch() }
+                        } label: {
+                            cameraQuickCircle(
+                                systemImage: isTorchEnabled ? "flashlight.on.fill" : "flashlight.off.fill",
+                                isHighlighted: isTorchEnabled
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(isTorchEnabled ? "关闭补光" : "开启补光")
+
+                        Button {
+                            Task { await toggleFocusExposureLock() }
+                        } label: {
+                            cameraQuickCircle(
+                                systemImage: "scope",
+                                isHighlighted: cameraController.isFocusExposureLocked
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(cameraController.isFocusExposureLocked ? "解除对焦曝光锁定" : "锁定对焦曝光")
+
+                        Button {
+                            isPowerSaving = true
+                        } label: {
+                            cameraQuickCircle(systemImage: "moon.fill", isHighlighted: false)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("省电模式")
                     }
+                    .disabled(isControlsLocked)
+                    .opacity(isControlsLocked ? 0.42 : 1)
 
-                    Button {
-                        Task { await toggleFocusExposureLock() }
-                    } label: {
-                        Label(
-                            cameraController.isFocusExposureLocked ? "解除对焦曝光锁定" : "锁定对焦曝光",
-                            systemImage: "scope"
-                        )
-                        .labelStyle(.iconOnly)
-                        .font(.system(size: 23, weight: .semibold))
-                        .frame(width: 44, height: 44)
-                        .background(
-                            cameraController.isFocusExposureLocked
-                                ? .orange.opacity(0.9)
-                                : .black.opacity(0.48),
-                            in: Circle()
-                        )
-                    }
-                    .accessibilityLabel(cameraController.isFocusExposureLocked ? "解除对焦曝光锁定" : "锁定对焦曝光")
-
-                    Button {
-                        isPowerSaving = true
-                    } label: {
-                        Label("省电", systemImage: "moon.fill")
-                            .labelStyle(.iconOnly)
-                            .font(.system(size: 24, weight: .semibold))
-                            .frame(width: 44, height: 44)
-                            .background(.black.opacity(0.48), in: Circle())
-                    }
-
-                    Button {
-                        guard !isRecordingConfigurationLocked else {
-                            appState.lastErrorMessage = "录像保存完成前不能修改预录制时长。"
+                    cameraQuickCircle(
+                        systemImage: isControlsLocked ? "lock.fill" : "lock.open.fill",
+                        isHighlighted: isControlsLocked
+                    )
+                    .contentShape(Circle())
+                    .onTapGesture {
+                        if isControlsLocked {
+                            showTransientCameraToast("长按锁图标解除操作锁")
                             return
                         }
-                        isPreRecordDurationPickerPresented = true
-                    } label: {
-                        Label(appState.selectedPreRecordDuration > 0 ? "预录制已开启" : "预录制已禁用", systemImage: appState.selectedPreRecordDuration > 0 ? "arrow.counterclockwise.circle.fill" : "arrow.counterclockwise.circle")
-                            .labelStyle(.iconOnly)
-                            .font(.system(size: 24, weight: .semibold))
-                            .frame(width: 44, height: 44)
-                            .background(.black.opacity(0.48), in: Circle())
-                            .overlay {
-                                if appState.selectedPreRecordDuration > 0 {
-                                    Circle()
-                                        .stroke(.white.opacity(0.2), lineWidth: 2)
-                                    Circle()
-                                        .trim(from: 0, to: rollingBufferSnapshot.progress)
-                                        .stroke(
-                                            rollingBufferSnapshot.isReady
-                                                ? Color(red: 0.36, green: 0.85, blue: 0.78)
-                                                : .orange,
-                                            style: StrokeStyle(lineWidth: 2.5, lineCap: .round)
-                                        )
-                                        .rotationEffect(.degrees(-90))
-                                }
-                            }
-                            .overlay(alignment: .bottomTrailing) {
-                                if appState.selectedPreRecordDuration > 0 {
-                                    Text(compactPreRecordDuration(appState.selectedPreRecordDuration))
-                                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                                        .foregroundStyle(Color(red: 0.04, green: 0.13, blue: 0.17))
-                                        .padding(.horizontal, 5)
-                                        .frame(minWidth: 24, minHeight: 18)
-                                        .background(
-                                            rollingBufferSnapshot.isReady
-                                                ? Color(red: 0.36, green: 0.85, blue: 0.78)
-                                                : .orange,
-                                            in: Capsule()
-                                        )
-                                        .offset(x: 5, y: 3)
-                                }
-                            }
+                        guard Date().timeIntervalSince(lastControlsUnlockDate) > 0.6 else { return }
+                        isControlsLocked = true
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        showTransientCameraToast("已锁定辅助按键，长按锁图标解锁")
                     }
-                    .disabled(isRecordingConfigurationLocked)
-                    .opacity(isRecordingConfigurationLocked ? 0.42 : 1)
-                }
-                .disabled(isControlsLocked)
-                .opacity(isControlsLocked ? 0.42 : 1)
-
-                Button {
-                    guard !didRecognizeUnlockLongPress, !isControlsLocked else { return }
-                    isControlsLocked = true
-                } label: {
-                    Label(
-                        isControlsLocked ? "长按解除操作锁" : "锁定拍摄辅助按钮",
-                        systemImage: isControlsLocked ? "lock.fill" : "lock.open.fill"
-                    )
-                    .labelStyle(.iconOnly)
-                    .font(.system(size: 22, weight: .semibold))
-                    .frame(width: 44, height: 44)
-                    .background(
-                        isControlsLocked ? .orange.opacity(0.9) : .black.opacity(0.48),
-                        in: Circle()
-                    )
-                }
-                .simultaneousGesture(
-                    LongPressGesture(minimumDuration: 0.8).onEnded { _ in
-                        guard isControlsLocked else { return }
-                        didRecognizeUnlockLongPress = true
-                        isControlsLocked = false
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(200))
-                            didRecognizeUnlockLongPress = false
+                    .highPriorityGesture(
+                        LongPressGesture(minimumDuration: 0.8).onEnded { _ in
+                            guard isControlsLocked else { return }
+                            lastControlsUnlockDate = Date()
+                            isControlsLocked = false
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            showTransientCameraToast("已解除操作锁")
                         }
-                    }
-                )
-                .accessibilityLabel(isControlsLocked ? "长按解除操作锁" : "锁定拍摄辅助按钮")
+                    )
+                    .accessibilityElement()
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityLabel(isControlsLocked ? "长按解除操作锁" : "锁定拍摄辅助按钮")
+                }
             }
-            .font(.body.weight(.semibold))
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
 
-            HStack(spacing: 26) {
-                if isActivelyRecording {
-                    Button(action: addRecordingMarker) {
-                        Image(systemName: "bookmark.fill")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(Color(red: 0.36, green: 0.85, blue: 0.78))
-                            .frame(width: 44, height: 44)
-                            .background(.white.opacity(0.12), in: Circle())
+            // 第二行：三栏对称快门栏（左媒体库缩略图入口 · 中大快门 · 右预录圆盘/精彩标记）
+            HStack {
+                // 左：媒体库入口 + 视频计数徽标
+                HStack {
+                    Button {
+                        selectedSection = .library
+                    } label: {
+                        CameraLibraryThumbButton(thumbnailURL: latestThumbURL, count: validRecordingCount, mint: camMint, surface2: camSurface2)
                     }
-                    .accessibilityLabel("标记当前时刻")
+                    .buttonStyle(.plain)
+                    .disabled(isRecordingConfigurationLocked || isControlsLocked)
+                    .opacity((isRecordingConfigurationLocked || isControlsLocked) ? 0.42 : 1)
+                    .accessibilityLabel("打开媒体库")
+                    Spacer()
                 }
 
+                // 中：静速大快门（录制时平滑变形为圆角方块）
                 Button {
                     Task { await toggleRecording() }
                 } label: {
-                    Circle()
-                            .fill(isActivelyRecording ? .white : .red)
-                        .frame(width: 64, height: 64)
-                        .overlay(Circle().stroke(.white, lineWidth: isActivelyRecording ? 2 : 4))
-                        .overlay {
-                            if isActivelyRecording {
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(.red)
-                                    .frame(width: 22, height: 22)
+                    ZStack {
+                        Circle()
+                            .stroke(.white.opacity(0.92), lineWidth: 3.5)
+                            .frame(width: 74, height: 74)
+
+                        RoundedRectangle(cornerRadius: isActivelyRecording ? 7 : 30, style: .continuous)
+                            .fill(camRed)
+                            .frame(
+                                width: isActivelyRecording ? 26 : 58,
+                                height: isActivelyRecording ? 26 : 58
+                            )
+                            .animation(.spring(response: 0.24, dampingFraction: 0.78), value: isActivelyRecording)
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(isExporting)
+                .opacity(isExporting ? 0.55 : 1)
+                .accessibilityLabel(isActivelyRecording ? "停止录制" : "开始录制")
+
+                // 右：录制中为精彩标记触发器；空闲时为预录时长圆盘
+                HStack {
+                    Spacer()
+                    if isActivelyRecording {
+                        Button(action: addRecordingMarker) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "bookmark.fill")
+                                    .font(.system(size: 14, weight: .bold))
+                                Text("\(recordingMarkers.count)")
+                                    .font(.system(size: 13.5, weight: .heavy).monospacedDigit())
+                            }
+                            .foregroundStyle(camMint)
+                            .frame(height: 52)
+                            .padding(.horizontal, 14)
+                            .background(camMint.opacity(0.14), in: Capsule())
+                            .overlay {
+                                Capsule().stroke(camMint.opacity(0.45), lineWidth: 1)
                             }
                         }
-                }
-                .disabled(isExporting)
-                .accessibilityLabel(isActivelyRecording ? "停止录制" : "开始录制")
-                .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
-
-                if isActivelyRecording {
-                    Text("\(recordingMarkers.count)")
-                        .font(.system(size: 16, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("标记当前时刻")
+                    } else {
+                        let preEnabled = appState.selectedPreRecordDuration > 0
+                        let dialColor: Color = !preEnabled
+                            ? .white.opacity(0.55)
+                            : (rollingBufferSnapshot.isReady ? camMint : camAmber)
+                        Button {
+                            guard !isRecordingConfigurationLocked else {
+                                appState.lastErrorMessage = "录像保存完成前不能修改预录制时长。"
+                                return
+                            }
+                            isPreRecordDurationPickerPresented = true
+                        } label: {
+                            ZStack {
+                                Circle()
+                                    .fill(camSurface1)
+                                    .frame(width: 52, height: 52)
+                                Circle()
+                                    .stroke(
+                                        preEnabled ? dialColor.opacity(0.28) : .white.opacity(0.16),
+                                        lineWidth: 2
+                                    )
+                                    .frame(width: 52, height: 52)
+                                if preEnabled {
+                                    Circle()
+                                        .trim(from: 0, to: max(0.08, rollingBufferSnapshot.progress))
+                                        .stroke(dialColor, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                                        .rotationEffect(.degrees(-90))
+                                        .frame(width: 52, height: 52)
+                                }
+                                VStack(spacing: 1) {
+                                    Image(systemName: "arrow.counterclockwise")
+                                        .font(.system(size: 13, weight: .bold))
+                                    Text(preEnabled ? compactPreRecordDuration(appState.selectedPreRecordDuration) : "关闭")
+                                        .font(.system(size: 10, weight: .heavy).monospacedDigit())
+                                }
+                                .foregroundStyle(dialColor)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isControlsLocked || isRecordingConfigurationLocked)
+                        .opacity((isControlsLocked || isRecordingConfigurationLocked) ? 0.42 : 1)
+                        .accessibilityLabel(preEnabled ? "预录制已开启，点击设置时长" : "预录制已关闭，点击设置时长")
+                    }
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .padding(.horizontal, 10)
-        .padding(.bottom, max(10, currentWindowSafeAreaInsets.bottom - 18))
+        .padding(.horizontal, 18)
+        .padding(.top, 12)
+        .padding(.bottom, bottomPadding)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(
+            LinearGradient(colors: [camBgDark, camBgDeep], startPoint: .top, endPoint: .bottom)
+        )
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(.white.opacity(0.08))
+                .frame(height: 1)
+        }
+        .overlay(alignment: .top) {
+            floatingCameraToast
+                .offset(y: -44)
+        }
     }
 
     @ViewBuilder
-    private var recordingDurationOverlay: some View {
-        if let recordingStartDate, !isPowerSaving {
-            TimelineView(.periodic(from: recordingStartDate, by: 1)) { context in
-                HStack(spacing: 12) {
-                    Circle()
-                        .fill(.red)
-                        .frame(width: 8, height: 8)
-
-                    Text(formattedRecordingDuration(from: recordingStartDate, to: context.date))
-                        .font(.system(size: 24, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(.white)
-                }
-                .padding(.leading, 13)
-                .padding(.trailing, 16)
+    private var floatingCameraToast: some View {
+        if let error = appState.lastErrorMessage {
+            Text(error)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
                 .padding(.vertical, 6)
-                .background(.black.opacity(0.58), in: Capsule())
-            }
+                .background(camRed.opacity(0.88), in: Capsule())
+        } else if isExporting {
+            Text("正在封装保存视频…")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(camMint)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .background(camSurface1.opacity(0.94), in: Capsule())
+                .overlay { Capsule().stroke(camMint.opacity(0.45), lineWidth: 1) }
+        } else if let markerToastMessage {
+            Text(markerToastMessage)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(camMint)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .background(camSurface1.opacity(0.94), in: Capsule())
+                .overlay { Capsule().stroke(camMint.opacity(0.45), lineWidth: 1) }
         }
+    }
+
+    private func cameraQuickCircle(systemImage: String, isHighlighted: Bool) -> some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 15.5, weight: .semibold))
+            .foregroundStyle(isHighlighted ? camAmber : .white)
+            .frame(width: 36, height: 36)
+            .background(isHighlighted ? camAmber.opacity(0.16) : camSurface1, in: Circle())
+            .overlay {
+                Circle()
+                    .stroke(isHighlighted ? camAmber.opacity(0.55) : .white.opacity(0.09), lineWidth: 1)
+            }
     }
 
     private var currentWindowSafeAreaInsets: UIEdgeInsets {
@@ -665,7 +855,7 @@ struct CameraView: View {
     private func startAnyRecording() async {
         guard !isExporting else { return }
         guard !isActivelyRecording else { return }
-        guard scenePhase == .active else { return }
+        guard isAppForegroundActive else { return }
         guard !isRecoveryPending else {
             appState.lastErrorMessage = "请先恢复或删除上次未完成的录像。"
             isRecoveryAlertPresented = true
@@ -752,13 +942,13 @@ struct CameraView: View {
 
     /// 使用音量加键开始录制，仅在相机页前台响应。
     private func startFromPhysicalButton() async {
-        guard scenePhase == .active, selectedSection == .camera else { return }
+        guard isAppForegroundActive, selectedSection == .camera else { return }
         await startAnyRecording()
     }
 
     /// 使用音量减键停止录制，仅在相机页前台响应。
     private func stopFromPhysicalButton() async {
-        guard scenePhase == .active, selectedSection == .camera else { return }
+        guard isAppForegroundActive, selectedSection == .camera else { return }
         await stopAnyRecording()
     }
 
@@ -791,17 +981,51 @@ struct CameraView: View {
         return task
     }
 
+    /// 统一判断 App 是否处于前台活跃态，兼容冷启动首帧 SwiftUI scenePhase 滞后于 UIApplication 的情况。
+    @MainActor
+    private var isAppForegroundActive: Bool {
+        scenePhase == .active || UIApplication.shared.applicationState == .active
+    }
+
+    /// 仅在相机尚未运行且未在配置中时触发启动，若相机已运行则兜底补拉预录制与语音控制。
+    @MainActor
+    private func ensureCameraStartedIfNeeded() {
+        guard selectedSection == .camera else { return }
+        guard !isConfiguring else { return }
+        if cameraController.session.isRunning {
+            if !isActivelyRecording && !isExporting {
+                startPreRecordingIfNeeded()
+            }
+            if appState.isVoiceControlEnabled {
+                Task {
+                    await startVoiceRecognition()
+                    await voiceprintService.prepareForVerification()
+                }
+            }
+            return
+        }
+        let generation = advanceCameraLifecycleGeneration()
+        _ = enqueueLifecycleOperation(
+            generation: generation,
+            requiresCurrentGeneration: true
+        ) {
+            await recoverInterruptedRecordingIfNeeded()
+            guard isCameraLifecycleCurrent(generation) else { return }
+            await configureCameraIfNeeded(generation: generation)
+        }
+    }
+
     /// 判断异步启动结果是否仍属于当前可见的前台相机页面。
     @MainActor
     private func isCameraLifecycleCurrent(_ generation: Int) -> Bool {
         !Task.isCancelled
             && cameraLifecycleGeneration == generation
             && selectedSection == .camera
-            && scenePhase == .active
+            && isAppForegroundActive
     }
 
     private var canRestartCaptureAfterSaving: Bool {
-        scenePhase == .active && selectedSection == .camera && !isSessionInterrupted
+        isAppForegroundActive && selectedSection == .camera && !isSessionInterrupted
     }
 
     /// 中断时结束正式录像或封口预录缓存，避免中断前后样本写入同一分段。
@@ -834,7 +1058,7 @@ struct CameraView: View {
     @MainActor
     private func handleSessionResumed() async {
         isSessionInterrupted = false
-        guard scenePhase == .active, selectedSection == .camera else { return }
+        guard isAppForegroundActive, selectedSection == .camera else { return }
         guard !isExporting,
               !isActivelyRecording,
               appState.recordingState != .finishing,
@@ -923,7 +1147,7 @@ struct CameraView: View {
         }
     }
 
-    /// 切换当前镜头的 AE/AF 锁定状态。
+    /// 切换当前镜头的 AE/AF 锁定状态，并同步显示常驻锁定框与轻提示。
     @MainActor
     private func toggleFocusExposureLock() async {
         guard !isFocusLockUpdating else { return }
@@ -931,13 +1155,36 @@ struct CameraView: View {
         defer { isFocusLockUpdating = false }
         let targetState = !cameraController.isFocusExposureLocked
         do {
-            try await cameraController.setFocusExposureLocked(targetState)
-            if !targetState {
+            let result = try await cameraController.setFocusExposureLocked(targetState)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            if result.isLocked {
+                focusRequestID = nil
+                if focusIndicatorPoint == nil, lastPreviewSize.width > 0, lastPreviewSize.height > 0 {
+                    focusIndicatorPoint = CGPoint(x: lastPreviewSize.width / 2, y: lastPreviewSize.height / 2)
+                }
+                if result.isFocusLocked {
+                    showTransientCameraToast("已锁定对焦与曝光")
+                } else {
+                    showTransientCameraToast("超广角为定焦镜头，已锁定曝光")
+                }
+            } else {
                 focusIndicatorPoint = nil
                 focusRequestID = nil
+                showTransientCameraToast(targetState ? "当前镜头不支持锁定" : "已解除对焦曝光锁定")
             }
         } catch {
             appState.lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func showTransientCameraToast(_ message: String) {
+        markerToastMessage = message
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.8))
+            if markerToastMessage == message {
+                markerToastMessage = nil
+            }
         }
     }
 
@@ -988,6 +1235,14 @@ struct CameraView: View {
             appState.lastErrorMessage = "录像标记保存失败：\(error.localizedDescription)"
         }
         UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+        let toast = "已打第 \(recordingMarkers.count) 个精彩标记 · \(formattedRecordingDuration(from: recordingStartDate, to: Date()))"
+        markerToastMessage = toast
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.8))
+            if markerToastMessage == toast {
+                markerToastMessage = nil
+            }
+        }
     }
 
     private func configureCameraIfNeeded(generation: Int) async {
@@ -1065,12 +1320,12 @@ struct CameraView: View {
         }
 
         speechCommandRecognizer.onStartCommand = {
-            guard appState.isVoiceControlEnabled, scenePhase == .active else { return }
+            guard appState.isVoiceControlEnabled, isAppForegroundActive else { return }
             guard !isActivelyRecording else { return }
             Task { await handleVoiceStartCommand() }
         }
         speechCommandRecognizer.onStopCommand = {
-            guard appState.isVoiceControlEnabled, scenePhase == .active else { return }
+            guard appState.isVoiceControlEnabled, isAppForegroundActive else { return }
             guard isActivelyRecording else { return }
             Task { await handleVoiceStopCommand() }
         }
@@ -1084,14 +1339,23 @@ struct CameraView: View {
             }
             appState.recordingState = .configuring
             configurationStep = "validateFrameRate"
-            guard CameraCapabilityProvider().supportedFrameRates(
+            let capabilityProvider = CameraCapabilityProvider()
+            if !capabilityProvider.supportedFrameRates(
                 for: appState.selectedVideoQuality,
                 lensMode: selectedLensMode
-            ).contains(appState.selectedFrameRate) else {
-                throw CameraSessionError.unsupportedFrameRate(
-                    appState.selectedFrameRate,
-                    appState.selectedVideoQuality.title
-                )
+            ).contains(appState.selectedFrameRate) {
+                if selectedLensMode != .wide,
+                   capabilityProvider.supportedFrameRates(
+                       for: appState.selectedVideoQuality,
+                       lensMode: .wide
+                   ).contains(appState.selectedFrameRate) {
+                    selectedLensMode = .wide
+                } else {
+                    throw CameraSessionError.unsupportedFrameRate(
+                        appState.selectedFrameRate,
+                        appState.selectedVideoQuality.title
+                    )
+                }
             }
             configurationStep = "configureSession"
             try await cameraController.configure(configuration: makeCameraConfiguration())
@@ -1153,7 +1417,7 @@ struct CameraView: View {
     /// 按设置启动本地声音识别，并向用户显示启动失败原因。
     private func startVoiceRecognition() async {
         guard appState.isVoiceControlEnabled,
-              scenePhase == .active,
+              isAppForegroundActive,
               selectedSection == .camera,
               !speechCommandRecognizer.isListening else { return }
         var operation = "requestSpeechPermission"
@@ -1224,7 +1488,8 @@ struct CameraView: View {
     }
 
     @MainActor
-    private func switchLensMode() async {
+    private func selectLensMode(_ targetMode: CameraLensMode) async {
+        guard targetMode != selectedLensMode else { return }
         guard !isSwitchingLens else { return }
         guard !isActivelyRecording else {
             appState.lastErrorMessage = "录制或预录制缓存进行中，无法切换镜头。"
@@ -1233,9 +1498,7 @@ struct CameraView: View {
         isSwitchingLens = true
         defer { isSwitchingLens = false }
 
-        let modes = CameraLensMode.allCases
-        let currentIndex = modes.firstIndex(of: selectedLensMode) ?? 0
-        let nextLensMode = modes[(currentIndex + 1) % modes.count]
+        let nextLensMode = targetMode
         let supportedFrameRates = CameraCapabilityProvider().supportedFrameRates(
             for: appState.selectedVideoQuality,
             lensMode: nextLensMode
@@ -1396,7 +1659,7 @@ struct CameraView: View {
     }
 
     private func startPreRecordingIfNeeded() {
-        guard scenePhase == .active,
+        guard isAppForegroundActive,
               selectedSection == .camera,
               !isSessionInterrupted,
               !isRecoveryPending else { return }
@@ -1613,6 +1876,7 @@ struct CameraView: View {
 
 private struct FocusIndicatorView: View {
     let isLocked: Bool
+    var lockBadgeTitle: String = "AE/AF LOCK"
 
     var body: some View {
         RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -1620,7 +1884,7 @@ private struct FocusIndicatorView: View {
             .frame(width: 72, height: 72)
             .overlay(alignment: .top) {
                 if isLocked {
-                    Text("AE/AF LOCK")
+                    Text(lockBadgeTitle)
                         .font(.system(size: 9, weight: .bold, design: .rounded))
                         .foregroundStyle(.orange)
                         .offset(y: -17)
@@ -1677,30 +1941,117 @@ private struct GridOverlayView: View {
     }
 }
 
+private struct CameraLibraryThumbButton: View {
+    let thumbnailURL: URL?
+    let count: Int
+    let mint: Color
+    let surface2: Color
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 52, height: 52)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            } else {
+                LinearGradient(
+                    colors: [Color(red: 0.106, green: 0.239, blue: 0.251), Color(red: 0.051, green: 0.114, blue: 0.149)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .frame(width: 52, height: 52)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay {
+                    Image(systemName: "rectangle.stack.fill")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(mint)
+                }
+            }
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(.white.opacity(0.18), lineWidth: 1.5)
+        }
+        .overlay(alignment: .topTrailing) {
+            if count > 0 {
+                Text("\(count)")
+                    .font(.system(size: 10, weight: .heavy).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 5)
+                    .frame(minWidth: 20, minHeight: 20)
+                    .background(surface2, in: Capsule())
+                    .overlay {
+                        Capsule().stroke(.white.opacity(0.18), lineWidth: 1)
+                    }
+                    .offset(x: 6, y: -6)
+            }
+        }
+        .task(id: thumbnailURL) {
+            guard let thumbnailURL else {
+                image = nil
+                return
+            }
+            image = await Task.detached(priority: .utility) {
+                UIImage(contentsOfFile: thumbnailURL.path)
+            }.value
+        }
+    }
+}
+
 private struct PowerSavingView: View {
     let isRecording: Bool
+    let recordingStartDate: Date?
     let remainingDuration: TimeInterval?
     let warning: DeviceHealthWarning?
     let exit: () -> Void
     let stopRecording: () -> Void
 
+    private let mint = Color(red: 0.306, green: 0.878, blue: 0.776)
+    private let surface1 = Color(red: 0.055, green: 0.090, blue: 0.122)
+    private let surface2 = Color(red: 0.082, green: 0.133, blue: 0.176)
+    private let red = Color(red: 1.0, green: 0.271, blue: 0.227)
+
     var body: some View {
         ZStack {
-            Color.black
-            VStack(spacing: 24) {
-                Text(isRecording ? "录制中" : "省电模式")
-                    .font(.title.bold())
-                    .foregroundStyle(.white)
+            Color(red: 0.008, green: 0.016, blue: 0.024)
+            VStack(spacing: 18) {
+                ZStack {
+                    Circle()
+                        .fill(surface1)
+                        .frame(width: 64, height: 64)
+                    Circle()
+                        .stroke(.white.opacity(0.16), lineWidth: 1)
+                        .frame(width: 64, height: 64)
+                    Image(systemName: "moon.fill")
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(mint)
+                }
 
-                Text("保持 App 前台运行。按电源键锁屏可能中断录像。")
-                    .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.65))
-                    .multilineTextAlignment(.center)
+                if isRecording, let recordingStartDate {
+                    TimelineView(.periodic(from: recordingStartDate, by: 1)) { context in
+                        Text("录制中 · \(formatElapsed(from: recordingStartDate, to: context.date))")
+                            .font(.system(size: 24, weight: .bold).monospacedDigit())
+                            .foregroundStyle(.white)
+                    }
+                } else {
+                    Text(isRecording ? "录制中" : "省电模式")
+                        .font(.system(size: 24, weight: .bold))
+                        .foregroundStyle(.white)
+                }
 
-                if let remainingDuration {
-                    Text("约可继续录制 \(formatRemainingDuration(remainingDuration))")
-                        .font(.footnote.monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.75))
+                VStack(spacing: 6) {
+                    Text("保持前台黑屏低亮度运行，按电源键锁屏可能中断录像。")
+                        .font(.footnote)
+                        .foregroundStyle(.white.opacity(0.62))
+                        .multilineTextAlignment(.center)
+                    if let remainingDuration {
+                        Text("约可继续录制 \(formatRemainingDuration(remainingDuration))")
+                            .font(.footnote.monospacedDigit())
+                            .foregroundStyle(.white.opacity(0.68))
+                    }
                 }
 
                 if let warning {
@@ -1710,21 +2061,53 @@ private struct PowerSavingView: View {
                         .multilineTextAlignment(.center)
                 }
 
-                HStack {
-                    Button("退出省电", action: exit)
+                HStack(spacing: 10) {
+                    Button(action: exit) {
+                        Text("退出省电")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .background(surface2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .stroke(.white.opacity(0.16), lineWidth: 1)
+                            }
+                    }
+                    .buttonStyle(.plain)
+
                     if isRecording {
-                        Button("停止录制", role: .destructive, action: stopRecording)
+                        Button(action: stopRecording) {
+                            Text("停止录制")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 13)
+                                .background(red, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .frame(maxWidth: 280)
+                .padding(.top, 6)
             }
-            .padding()
+            .padding(32)
         }
+    }
+
+    private func formatElapsed(from startDate: Date, to currentDate: Date) -> String {
+        let elapsedSeconds = max(0, Int(currentDate.timeIntervalSince(startDate)))
+        return String(format: "%02d:%02d", elapsedSeconds / 60, elapsedSeconds % 60)
     }
 
     private func formatRemainingDuration(_ duration: TimeInterval) -> String {
         let totalMinutes = max(0, Int(duration) / 60)
-        return String(format: "%02d:%02d", totalMinutes / 60, totalMinutes % 60)
+        let hours = totalMinutes / 60
+        let minutes = totalMinutes % 60
+        if hours > 0 {
+            return "\(hours)小时\(minutes)分"
+        }
+        return "\(minutes)分钟"
     }
 }
 

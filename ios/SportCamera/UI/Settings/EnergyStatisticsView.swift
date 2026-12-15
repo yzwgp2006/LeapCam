@@ -3,6 +3,8 @@ import SwiftUI
 
 struct EnergyStatisticsView: View {
     @EnvironmentObject private var energySessionMonitor: EnergySessionMonitor
+    private let quietBg = Color(red: 0.027, green: 0.051, blue: 0.071)
+    private let quietSurface = Color(red: 0.055, green: 0.090, blue: 0.122)
 
     var body: some View {
         List {
@@ -16,12 +18,14 @@ struct EnergyStatisticsView: View {
                 Section("今日使用构成") {
                     EnergySessionMetrics(record: currentSession)
                 }
+                .listRowBackground(quietSurface)
             } else {
                 ContentUnavailableView(
                     "暂无本次统计",
                     systemImage: "bolt.slash",
                     description: Text("App 完成启动后会自动开始统计。")
                 )
+                .listRowBackground(quietSurface)
             }
 
             Section("最近会话") {
@@ -38,6 +42,7 @@ struct EnergyStatisticsView: View {
                     }
                 }
             }
+            .listRowBackground(quietSurface)
 
             Section("数据说明") {
                 Text("统计来自 iOS 提供的设备电量百分比和状态变化，不代表 SportCamera 独占的瓦时、毫安时或耗电速率。其他 App 与系统活动也可能影响结果。")
@@ -50,6 +55,7 @@ struct EnergyStatisticsView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+            .listRowBackground(quietSurface)
 
             if let errorMessage = energySessionMonitor.persistenceErrorMessage {
                 Section("数据异常") {
@@ -57,15 +63,23 @@ struct EnergyStatisticsView: View {
                         .font(.footnote)
                         .foregroundStyle(.orange)
                 }
+                .listRowBackground(quietSurface)
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(quietBg.ignoresSafeArea())
+        .preferredColorScheme(.dark)
         .navigationTitle("能耗统计")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(quietBg, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
     }
 }
 
 private struct EnergySessionDetailView: View {
     let record: EnergySessionRecord
+    private let quietBg = Color(red: 0.027, green: 0.051, blue: 0.071)
+    private let quietSurface = Color(red: 0.055, green: 0.090, blue: 0.122)
 
     var body: some View {
         List {
@@ -76,9 +90,15 @@ private struct EnergySessionDetailView: View {
             Section("使用构成") {
                 EnergySessionMetrics(record: record)
             }
+            .listRowBackground(quietSurface)
         }
+        .scrollContentBackground(.hidden)
+        .background(quietBg.ignoresSafeArea())
+        .preferredColorScheme(.dark)
         .navigationTitle(EnergyDisplay.dateRange(record))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(quietBg, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
     }
 }
 
@@ -167,7 +187,7 @@ private struct EnergyBatteryChartSection: View {
                         )
                         .foregroundStyle(
                             LinearGradient(
-                                colors: [.teal.opacity(0.28), .teal.opacity(0.02)],
+                                colors: [Color(red: 0.306, green: 0.878, blue: 0.776).opacity(0.30), Color(red: 0.306, green: 0.878, blue: 0.776).opacity(0.02)],
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
@@ -176,7 +196,7 @@ private struct EnergyBatteryChartSection: View {
                             x: .value("时间", sample.timestamp),
                             y: .value("电量", batteryLevel)
                         )
-                        .foregroundStyle(.teal)
+                        .foregroundStyle(Color(red: 0.306, green: 0.878, blue: 0.776))
                         .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                     }
                 }
@@ -204,6 +224,7 @@ private struct EnergyBatteryChartSection: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .listRowBackground(Color(red: 0.055, green: 0.090, blue: 0.122))
     }
 }
 

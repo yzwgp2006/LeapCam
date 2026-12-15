@@ -37,6 +37,12 @@ enum CameraSessionError: LocalizedError {
     }
 }
 
+struct FocusExposureLockResult: Sendable {
+    let isLocked: Bool
+    let isFocusLocked: Bool
+    let isExposureLocked: Bool
+}
+
 /// 会话可变状态只在 `sessionQueue` 修改，发布状态和 UI 回调只在主线程修改。
 final class CameraSessionController: NSObject, ObservableObject, @unchecked Sendable {
     private let diagnosticLogger = DiagnosticLogger.shared
@@ -47,6 +53,7 @@ final class CameraSessionController: NSObject, ObservableObject, @unchecked Send
     @Published private(set) var lastRecordedURL: URL?
     @Published private(set) var activeFrameRate = 30
     @Published private(set) var isFocusExposureLocked = false
+    @Published private(set) var isFocusHardwareLocked = false
 
     var recordingFinishedHandler: ((Result<URL, Error>) -> Void)?
     var recordingStartedHandler: ((URL) -> Void)?
@@ -222,6 +229,7 @@ final class CameraSessionController: NSObject, ObservableObject, @unchecked Send
         Task { @MainActor in
             self.activeFrameRate = Int(configuration.frameRate)
             self.isFocusExposureLocked = false
+            self.isFocusHardwareLocked = false
         }
     }
 
@@ -410,8 +418,11 @@ final class CameraSessionController: NSObject, ObservableObject, @unchecked Send
                         camera.exposureMode = .continuousAutoExposure
                     }
                     camera.unlockForConfiguration()
-                    Task { @MainActor in self.isFocusExposureLocked = false }
-                    continuation.resume(returning: ())
+                    Task { @MainActor in
+                        self.isFocusExposureLocked = false
+                        self.isFocusHardwareLocked = false
+                        continuation.resume(returning: ())
+                    }
                 } catch {
                     self.diagnosticLogger.record(
                         .cameraOperationFailed,
@@ -424,8 +435,9 @@ final class CameraSessionController: NSObject, ObservableObject, @unchecked Send
         }
     }
 
-    /// 锁定或恢复当前镜头的自动对焦和自动曝光。
-    func setFocusExposureLocked(_ isLocked: Bool) async throws {
+    /// 锁定或恢复当前镜头的自动对焦和自动曝光，并返回硬件实际锁定结果。
+    @discardableResult
+    func setFocusExposureLocked(_ isLocked: Bool) async throws -> FocusExposureLockResult {
         try await withCheckedThrowingContinuation { continuation in
             sessionQueue.async {
                 do {
@@ -433,9 +445,17 @@ final class CameraSessionController: NSObject, ObservableObject, @unchecked Send
                         throw CameraSessionError.deviceUnavailable
                     }
                     try camera.lockForConfiguration()
+                    var focusLocked = false
+                    var exposureLocked = false
                     if isLocked {
-                        if camera.isFocusModeSupported(.locked) { camera.focusMode = .locked }
-                        if camera.isExposureModeSupported(.locked) { camera.exposureMode = .locked }
+                        if camera.isFocusModeSupported(.locked) {
+                            camera.focusMode = .locked
+                            focusLocked = true
+                        }
+                        if camera.isExposureModeSupported(.locked) {
+                            camera.exposureMode = .locked
+                            exposureLocked = true
+                        }
                     } else {
                         if camera.isFocusModeSupported(.continuousAutoFocus) {
                             camera.focusMode = .continuousAutoFocus
@@ -445,8 +465,17 @@ final class CameraSessionController: NSObject, ObservableObject, @unchecked Send
                         }
                     }
                     camera.unlockForConfiguration()
-                    Task { @MainActor in self.isFocusExposureLocked = isLocked }
-                    continuation.resume(returning: ())
+                    let effectiveLocked = isLocked && (focusLocked || exposureLocked)
+                    let result = FocusExposureLockResult(
+                        isLocked: effectiveLocked,
+                        isFocusLocked: focusLocked,
+                        isExposureLocked: exposureLocked
+                    )
+                    Task { @MainActor in
+                        self.isFocusExposureLocked = effectiveLocked
+                        self.isFocusHardwareLocked = focusLocked
+                        continuation.resume(returning: result)
+                    }
                 } catch {
                     self.diagnosticLogger.record(
                         .cameraOperationFailed,

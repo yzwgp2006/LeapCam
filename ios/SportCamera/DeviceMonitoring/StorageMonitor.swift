@@ -91,6 +91,7 @@ final class DeviceHealthMonitor: ObservableObject {
     private let storageMonitor = StorageMonitor()
     private let diagnosticLogger = DiagnosticLogger.shared
     private var bytesPerSecond = 1_500_000.0
+    private var lastQuality: CameraVideoQuality?
     private var isPreRecordEnabled = true
     private var monitoringTask: Task<Void, Never>?
     private var powerObservation: AnyCancellable?
@@ -123,22 +124,30 @@ final class DeviceHealthMonitor: ObservableObject {
         powerObservation = nil
     }
 
-    /// 使用最近落盘片段的实际字节率更新剩余录像时长估算。
+    /// 使用平滑后的片段码率更新剩余录像时长估算，避免 VBR 码率瞬时抖动导致界面时长乱跳。
     func updateRecordingEstimate(
         measuredBytesPerSecond: Double?,
         quality: CameraVideoQuality,
         isPreRecordEnabled: Bool
     ) {
-        if let measuredBytesPerSecond, measuredBytesPerSecond > 0 {
-            bytesPerSecond = measuredBytesPerSecond
-        } else {
-            bytesPerSecond = fallbackBytesPerSecond(for: quality)
-        }
+        let fallback = fallbackBytesPerSecond(for: quality)
+        let configChanged = (lastQuality != quality) || (self.isPreRecordEnabled != isPreRecordEnabled)
+        lastQuality = quality
         self.isPreRecordEnabled = isPreRecordEnabled
-        refreshStorage()
+
+        if configChanged {
+            bytesPerSecond = fallback
+        }
+        if let measuredBytesPerSecond, measuredBytesPerSecond > 0 {
+            let clamped = min(max(measuredBytesPerSecond, fallback * 0.5), fallback * 2.5)
+            bytesPerSecond = configChanged ? clamped : (bytesPerSecond * 0.88 + clamped * 0.12)
+        } else if configChanged {
+            bytesPerSecond = fallback
+        }
+        refreshStorage(forceUpdateEstimate: configChanged)
     }
 
-    private func refreshStorage() {
+    private func refreshStorage(forceUpdateEstimate: Bool = false) {
         availableStorageBytes = storageMonitor.availableCapacityForImportantUsage()
         guard let availableStorageBytes else {
             estimatedRemainingDuration = nil
@@ -149,7 +158,13 @@ final class DeviceHealthMonitor: ObservableObject {
         let reserveBytes = Int64(750 * 1024 * 1024)
         let safelyUsableBytes = max(0, availableStorageBytes - reserveBytes)
         let exportMultiplier = isPreRecordEnabled ? 2.0 : 1.0
-        estimatedRemainingDuration = Double(safelyUsableBytes) / max(1, bytesPerSecond * exportMultiplier)
+        let rawEstimate = Double(safelyUsableBytes) / max(1, bytesPerSecond * exportMultiplier)
+        if forceUpdateEstimate
+            || estimatedRemainingDuration == nil
+            || rawEstimate <= 15 * 60
+            || abs(rawEstimate - (estimatedRemainingDuration ?? 0)) >= 90 {
+            estimatedRemainingDuration = rawEstimate
+        }
         refreshWarnings()
     }
 

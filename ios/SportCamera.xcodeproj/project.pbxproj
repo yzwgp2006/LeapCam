@@ -52,6 +52,7 @@
 		D20000000000000000000003 /* WirelessTransfer/WirelessTransferService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000003 /* WirelessTransfer/WirelessTransferService.swift */; };
 		D20000000000000000000004 /* WirelessTransfer/WirelessTransferWebPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000004 /* WirelessTransfer/WirelessTransferWebPage.swift */; };
 		D20000000000000000000005 /* UI/MediaLibrary/WirelessTransferView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000005 /* UI/MediaLibrary/WirelessTransferView.swift */; };
+		D20000000000000000000099 /* UI/MediaLibrary/QRCodeScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000099 /* UI/MediaLibrary/QRCodeScannerView.swift */; };
 		D20000000000000000000006 /* WirelessTransferTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000006 /* WirelessTransferTests.swift */; };
 		D20000000000000000000007 /* FlyingFox in Frameworks */ = {isa = PBXBuildFile; productRef = 0A0000000000000000000004 /* FlyingFox */; };
 		E20000000000000000000001 /* Diagnostics/DiagnosticLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000001 /* Diagnostics/DiagnosticLogger.swift */; };
@@ -125,6 +126,7 @@
 		D10000000000000000000003 /* WirelessTransfer/WirelessTransferService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WirelessTransfer/WirelessTransferService.swift; sourceTree = "<group>"; };
 		D10000000000000000000004 /* WirelessTransfer/WirelessTransferWebPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WirelessTransfer/WirelessTransferWebPage.swift; sourceTree = "<group>"; };
 		D10000000000000000000005 /* UI/MediaLibrary/WirelessTransferView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UI/MediaLibrary/WirelessTransferView.swift; sourceTree = "<group>"; };
+		D10000000000000000000099 /* UI/MediaLibrary/QRCodeScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UI/MediaLibrary/QRCodeScannerView.swift; sourceTree = "<group>"; };
 		D10000000000000000000006 /* WirelessTransferTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WirelessTransferTests.swift; sourceTree = "<group>"; };
 		E10000000000000000000001 /* Diagnostics/DiagnosticLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostics/DiagnosticLogger.swift; sourceTree = "<group>"; };
 		E10000000000000000000002 /* DiagnosticLoggerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticLoggerTests.swift; sourceTree = "<group>"; };
@@ -190,6 +192,7 @@
 				E10000000000000000000003 /* UI/Settings/DiagnosticLogView.swift */,
 				01000000000000000000000C /* UI/MediaLibrary/MediaLibraryView.swift */,
 				D10000000000000000000005 /* UI/MediaLibrary/WirelessTransferView.swift */,
+				D10000000000000000000099 /* UI/MediaLibrary/QRCodeScannerView.swift */,
 				01000000000000000000000D /* UI/Playback/PlaybackView.swift */,
 				01000000000000000000000E /* Recording/RecordingState.swift */,
 				01000000000000000000000F /* Recording/RollingBufferRecorder.swift */,
@@ -387,6 +390,7 @@
 				E20000000000000000000003 /* UI/Settings/DiagnosticLogView.swift in Sources */,
 				02000000000000000000000C /* UI/MediaLibrary/MediaLibraryView.swift in Sources */,
 				D20000000000000000000005 /* UI/MediaLibrary/WirelessTransferView.swift in Sources */,
+				D20000000000000000000099 /* UI/MediaLibrary/QRCodeScannerView.swift in Sources */,
 				02000000000000000000000D /* UI/Playback/PlaybackView.swift in Sources */,
 				02000000000000000000000E /* Recording/RecordingState.swift in Sources */,
 				02000000000000000000000F /* Recording/RollingBufferRecorder.swift in Sources */,
