@@ -189,7 +189,13 @@ LeapCam/
 │   │   └── UI/                            # Camera / MediaLibrary / Playback / Settings SwiftUI 视图
 │   ├── SportCameraTests/                  # 单元测试与本地 HTTP 端到端无线传输测试
 │   └── SportCameraUITests/                # UI 测试
-└── android/                               # Android 平台规划占位
+└── android/                               # Kotlin + Jetpack Compose 原生 Android 工程（API 29+）
+    ├── app/src/main/kotlin/com/leapcam/android/
+    │   ├── camera/                        # CameraX 采集、环形回溯预录、无损 MP4 拼接与存储估算
+    │   ├── data/                          # 私有媒体库仓储、路径安全校验与强 ETag
+    │   ├── transfer/                      # 内嵌流式 HTTP v2 服务、队列/历史存储、NsdManager 与扫码握手
+    │   └── ui/                            # 静速深色主题：相机 / 媒体库 / 播放 / 离线扫码 / 传输 / 设置
+    └── app/src/test/                      # JVM 单元测试与真实本地 HTTP v2 端到端测试
 ```
 
 ---
@@ -210,8 +216,8 @@ LeapCam/
 
 | 平台 | 当前状态 | 说明 |
 | :--- | :--- | :--- |
-| **iOS (iPhone)** | ✅ 已支持（iOS 17+） | 完整支持拍摄、回溯、离线声纹、媒体库与无线传输 |
-| **Android** | 🗓️ 规划中 | 仓库已预留 `android/` 目录占位 |
+| **iOS (iPhone)** | ✅ 已支持（iOS 17+） | 完整支持拍摄、回溯、离线声纹、媒体库与无线传输（已完成真机联调） |
+| **Android** | 🧪 核心功能已完成（Android 10+） | 已完成拍摄、回溯预录、精彩标记、媒体库、纯离线 ZXing 扫码与 `/api/v2` 无线传输及本地单测/编译；离线声纹与真机实测待后续补齐 |
 
 **使用须知**：
 - iOS 系统不保证第三方 App 锁屏后持续录像，因此省电模式采用「前台极暗黑屏 + 禁用自动锁屏」实现；

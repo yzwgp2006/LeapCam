@@ -1,0 +1,1 @@
+# LeapCam Android ProGuard rules

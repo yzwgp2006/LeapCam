@@ -14,3 +14,10 @@ build/
 # 本机录制与语音训练原始资料；应用必需的 Models 资源仍纳入仓库。
 /ios/DeviceRecordings/
 /ios/VoiceCommand*/
+
+# Android 本地构建与 IDE 产物
+/android/.gradle/
+/android/local.properties
+/android/app/build/
+/android/.idea/
+*.iml
