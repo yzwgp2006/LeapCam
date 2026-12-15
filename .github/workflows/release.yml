@@ -3,7 +3,7 @@ name: iOS Release (Unsigned IPA)
 on:
   push:
     tags:
-      - 'v*'
+      - 'ios-v*'
 
 permissions:
   contents: write
@@ -16,6 +16,14 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Resolve release metadata
+        id: meta
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#ios-}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Build unsigned Release app for iphoneos
         run: |
@@ -39,21 +47,21 @@ jobs:
           rm -rf build/ipa
           mkdir -p build/ipa/Payload
           cp -R "$APP_PATH" build/ipa/Payload/
-          (cd build/ipa && zip -qr "../LeapCam-${GITHUB_REF_NAME}-unsigned.ipa" Payload)
-          ls -lh "build/LeapCam-${GITHUB_REF_NAME}-unsigned.ipa"
+          (cd build/ipa && zip -qr "../LeapCam-${{ steps.meta.outputs.tag }}-unsigned.ipa" Payload)
+          ls -lh "build/LeapCam-${{ steps.meta.outputs.tag }}-unsigned.ipa"
 
       - name: Create Draft GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: LeapCam ${{ github.ref_name }}
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: LeapCam iOS ${{ steps.meta.outputs.version }}
           draft: true
           prerelease: false
-          files: build/LeapCam-${{ github.ref_name }}-unsigned.ipa
+          files: build/LeapCam-${{ steps.meta.outputs.tag }}-unsigned.ipa
           body: |
             ## LeapCam (iOS) 安装说明
 
-            - 本 Release 提供 **未签名 `.ipa` 安装包**（`LeapCam-${{ github.ref_name }}-unsigned.ipa`），可使用 AltStore、SideStore、TrollStore 或个人 Apple ID 重签工具安装到 iPhone（iOS 17+）。
+            - 本 Release 提供 **未签名 `.ipa` 安装包**（`LeapCam-${{ steps.meta.outputs.tag }}-unsigned.ipa`），可使用 AltStore、SideStore、TrollStore 或个人 Apple ID 重签工具安装到 iPhone（iOS 17+）。
             - 也支持直接克隆仓库并用 Xcode 打开 `ios/SportCamera.xcodeproj`，在 `Signing & Capabilities` 中选择你自己的 Team 后真机编译安装。
 
             配套电脑端素材站请见 [LeapCam Studio](https://github.com/yzwgp2006/LeapCam-Studio)。
