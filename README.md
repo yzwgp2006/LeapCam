@@ -16,6 +16,7 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-4ee0c6?style=flat-square&labelColor=0e171f" alt="Apache-2.0 License" /></a>
 </p>
 
+[界面预览](#-界面预览) •
 [核心特性](#-核心特性) •
 [双端协作](#-双端协作流程) •
 [快速开始](#-快速开始) •
@@ -35,6 +36,27 @@
 2. **拍完几十段 1080p/4K 60fps 原片，AirDrop 经常中断、数据线导片繁琐，传完还分不清哪些已经传到电脑。**
 
 **LeapCam（跃影相机）** 围绕「**不漏拍精彩 + 拍完即传电脑**」打造：平时在后台循环缓存触发前数秒至 2 分钟画面，精彩发生后再按下快门或说出语音口令，即可把“触发前 + 触发后”无缝封装成完整原片；录制过程中一键打精彩标记，回到媒体库扫码即可通过局域网无损直传至配套电脑端 **[LeapCam Studio](https://github.com/yzwgp2006/LeapCam-Studio)**。
+
+---
+
+## 📸 界面预览
+
+<table>
+  <tr>
+    <td align="center" width="33.3%">
+      <img src="docs/images/camera-view.png" alt="相机取景与回溯录像" width="240" /><br />
+      <sub><b>全屏取景 · 回溯预录 · AE/AF 锁定 · 精彩标记</b></sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="docs/images/media-library.png" alt="媒体库与已传状态" width="240" /><br />
+      <sub><b>私有媒体库 · 连接状态 · 已传标记与选未传</b></sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="docs/images/transfer-detail.png" alt="局域网无线直传进度" width="240" /><br />
+      <sub><b>局域网无损直传 · ETag 秒级复用 · 一键取消</b></sub>
+    </td>
+  </tr>
+</table>
 
 ---
 

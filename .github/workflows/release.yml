@@ -1,0 +1,75 @@
+name: iOS Release (Unsigned IPA)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    name: Build Unsigned IPA
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Build unsigned Release app for iphoneos
+        run: |
+          xcodebuild build \
+            -project ios/SportCamera.xcodeproj \
+            -scheme SportCamera \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/SportCamera.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Built app not found at $APP_PATH"
+            exit 1
+          fi
+          rm -rf build/ipa
+          mkdir -p build/ipa/Payload
+          cp -R "$APP_PATH" build/ipa/Payload/
+          (cd build/ipa && zip -qr "../LeapCam-${{ steps.meta.outputs.tag }}-unsigned.ipa" Payload)
+          ls -lh "build/LeapCam-${{ steps.meta.outputs.tag }}-unsigned.ipa"
+
+      - name: Create Draft GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: LeapCam ${{ steps.meta.outputs.tag }}
+          draft: true
+          prerelease: false
+          files: build/LeapCam-${{ steps.meta.outputs.tag }}-unsigned.ipa
+          body: |
+            ## LeapCam (iOS) 安装说明
+
+            - 本 Release 提供 **未签名 `.ipa` 安装包**（`LeapCam-${{ steps.meta.outputs.tag }}-unsigned.ipa`），可使用 AltStore、SideStore、TrollStore 或个人 Apple ID 重签工具安装到 iPhone（iOS 17+）。
+            - 也支持直接克隆仓库并用 Xcode 打开 `ios/SportCamera.xcodeproj`，在 `Signing & Capabilities` 中选择你自己的 Team 后真机编译安装。
+
+            配套电脑端素材站请见 [LeapCam Studio](https://github.com/yzwgp2006/LeapCam-Studio)。
