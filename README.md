@@ -9,13 +9,21 @@
 *A sports-focused iOS rollback camera with pre-recording, offline Chinese voiceprint control, highlight markers, and lossless LAN transfer.*
 
 <p>
+  <a href="https://github.com/yzwgp2006/LeapCam/releases"><img src="https://img.shields.io/github/v/release/yzwgp2006/LeapCam?style=flat-square&color=4ee0c6&labelColor=0e171f&label=Release" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/Platform-iOS%2017%2B%20(iPhone)-0e171f?style=flat-square&logo=apple&logoColor=4ee0c6" alt="iOS 17+" />
   <img src="https://img.shields.io/badge/Swift-SwiftUI%20%7C%20AVFoundation%20%7C%20CoreML-0e171f?style=flat-square&logo=swift&logoColor=4ee0c6" alt="Swift" />
   <img src="https://img.shields.io/badge/Transfer-LAN%20HTTP%20v2%20%7C%20Bonjour-0e171f?style=flat-square&color=15222d" alt="LAN Transfer" />
-  <img src="https://img.shields.io/badge/Companion-LeapCam%20Studio-4ee0c6?style=flat-square&labelColor=0e171f" alt="Companion" />
+  <a href="https://github.com/yzwgp2006/LeapCam-Studio"><img src="https://img.shields.io/badge/Companion-LeapCam%20Studio-4ee0c6?style=flat-square&labelColor=0e171f" alt="Companion" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-4ee0c6?style=flat-square&labelColor=0e171f" alt="Apache-2.0 License" /></a>
 </p>
 
+<p>
+  <a href="https://github.com/yzwgp2006/LeapCam/releases">
+    <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20%E4%B8%8B%E8%BD%BD%E6%9C%80%E6%96%B0%E7%89%88%20iOS%20%E5%AE%89%E8%A3%85%E5%8C%85%20(.ipa)-GitHub%20Releases-4ee0c6?style=for-the-badge&labelColor=0e171f" alt="前往 GitHub Releases 下载最新版 iOS 安装包" />
+  </a>
+</p>
+
+[📦 下载安装包](#-下载安装包) •
 [界面预览](#-界面预览) •
 [核心特性](#-核心特性) •
 [双端协作](#-双端协作流程) •
@@ -36,6 +44,18 @@
 2. **拍完几十段 1080p/4K 60fps 原片，AirDrop 经常中断、数据线导片繁琐，传完还分不清哪些已经传到电脑。**
 
 **LeapCam（跃影相机）** 围绕「**不漏拍精彩 + 拍完即传电脑**」打造：平时在后台循环缓存触发前数秒至 2 分钟画面，精彩发生后再按下快门或说出语音口令，即可把“触发前 + 触发后”无缝封装成完整原片；录制过程中一键打精彩标记，回到媒体库扫码即可通过局域网无损直传至配套电脑端 **[LeapCam Studio](https://github.com/yzwgp2006/LeapCam-Studio)**。
+
+---
+
+## 📦 下载安装包
+
+> [!TIP]
+> **直接获取已编译好的 iOS 安装包（`.ipa`）**：前往 👉 **[GitHub Releases 页面下载最新版本](https://github.com/yzwgp2006/LeapCam/releases)**（选择最新版本的 `Assets` → `LeapCam-ios-*-unsigned.ipa`）。
+
+- **方式一：使用自签工具安装 `.ipa`（无需 Xcode）**
+  下载 Release 中的未签名 `.ipa` 后，可使用 [Sideloadly](https://sideloadly.io/)、[AltStore](https://altstore.io/)、[SideStore](https://sidestore.io/) 或 TrollStore 通过个人免费 Apple ID 重签安装到 iPhone（iOS 17+）。
+- **方式二：使用 Xcode 源码编译安装**
+  有 Mac 的开发者可直接按下方 [快速开始](#-快速开始) 在 Xcode 中切换自己的 Team 后一键运行到真机。
 
 ---
 
